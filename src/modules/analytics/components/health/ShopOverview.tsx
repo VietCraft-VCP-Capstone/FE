@@ -25,10 +25,10 @@ const HINT: Record<Tier, string> = {
 };
 
 const CRITERIA: [string, string][] = [
-  ['Ảnh', 'số ảnh hữu ích so với mức phổ biến trong danh mục'],
+  ['Ảnh', 'số ảnh đạt so với tin cùng loại'],
   ['Mô tả', 'đủ dài, có kích thước và chất liệu, không chép lại tên'],
-  ['Từ khoá và tag', 'có tag đã duyệt và phủ các từ khách tìm'],
-  ['Đánh giá', 'tỉ lệ đánh giá tốt của khách'],
+  ['Từ khoá và tag', 'số tag đã duyệt so với tin cùng loại'],
+  ['Đánh giá', 'tỉ lệ đánh giá tốt của khách, chưa có đánh giá thì chưa tính'],
   ['Giá', 'so với sản phẩm cùng loại'],
 ];
 
