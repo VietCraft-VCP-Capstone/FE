@@ -57,7 +57,7 @@ function Breakdown({ data }: { data: ListingHealth }) {
           </tr>
         </tbody>
       </table>
-      <p className="m-0">Mỗi mục được so với các tin cùng loại. Trọng số do AI học: Ảnh, Mô tả, Giá từ dữ liệu bán Tiki; Tag, Đánh giá từ dữ liệu mô phỏng.</p>
+      <p className="m-0">Ảnh, Mô tả, Tag, Giá được so với các tin cùng loại; Đánh giá tính theo tỉ lệ đánh giá tốt. Trọng số do AI học: Ảnh, Mô tả, Giá từ dữ liệu bán Tiki; Tag, Đánh giá từ dữ liệu mô phỏng.</p>
       {skipped.length > 0 && <p className="m-0 text-stone-500">{skipped.map(f => f.label).join(', ')}: chưa đủ dữ liệu nên tạm chưa chấm, không bị trừ điểm.</p>}
     </div>
   );
