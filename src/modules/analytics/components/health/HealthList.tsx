@@ -7,7 +7,7 @@ import { plainText, scoreText, cleanTitle } from '../../format';
 import type { HealthRow } from '../../healthTypes';
 import type { HealthStatus } from '../../types';
 import { detailLink } from './HealthCells';
-import { STATUS_INFO } from './factorState';
+import { STATUS_INFO, coverageText } from './factorState';
 import { cleanTodoText } from './visibleTodos';
 import { editLink } from '../HealthParts';
 import { Thumb } from './Thumb';
@@ -19,7 +19,7 @@ export type TierFilter = Tier | '';
 
 export const TIER_INFO: Record<Tier, { label: string; tone: Tone }> = {
   ...STATUS_INFO,
-  blocked: { label: 'Bị chặn bán', tone: 'bad' },
+  blocked: { label: 'Lỗi cần sửa ngay', tone: 'bad' },
 };
 
 export function tierOf(row: Pick<HealthRow, 'status' | 'score'>): HealthStatus | null {
@@ -86,7 +86,7 @@ const columns: ColumnsType<HealthRow> = [
           ? <span className="text-xs text-stone-400">Đang chấm</span>
           : <span className="text-lg font-extrabold tabular-nums text-stone-900">{scoreText(row.score)}</span>}
         <span className="whitespace-nowrap text-[11px] tabular-nums text-stone-500">
-          {row.coverage ? `Đánh giá ${row.coverage.evaluated}/${row.coverage.total} tiêu chí` : '—'}
+          {row.coverage ? coverageText(row.coverage) : '—'}
         </span>
       </div>
     ),
@@ -100,7 +100,7 @@ const columns: ColumnsType<HealthRow> = [
       return (
         <div className="flex flex-col items-start gap-1">
           {tier && <Chip tone={TIER_INFO[tier].tone}>{TIER_INFO[tier].label}</Chip>}
-          {row.blockers.length > 0 && <Chip tone="bad">Bị chặn bán</Chip>}
+          {row.blockers.length > 0 && <Chip tone="bad">Lỗi cần sửa ngay</Chip>}
         </div>
       );
     },

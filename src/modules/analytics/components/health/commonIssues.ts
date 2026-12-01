@@ -42,6 +42,6 @@ export function commonIssues(items: ListingHealthItem[], limit = 3): ShopIssue[]
     .sort((a, b) => b[1] - a[1])
     .map(([code, count]) => ({ code, message: LABEL[code], count }));
   const blocked = items.filter(isBlocked).length;
-  const head: ShopIssue[] = blocked ? [{ code: URGENT, message: 'Sửa lỗi chặn bán', count: blocked }] : [];
+  const head: ShopIssue[] = blocked ? [{ code: URGENT, message: 'Sửa các lỗi gấp', count: blocked }] : [];
   return [...head, ...fixes].slice(0, limit);
 }

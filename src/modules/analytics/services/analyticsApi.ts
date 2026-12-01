@@ -203,6 +203,12 @@ export const analyticsApi = {
     return res.data;
   },
 
+  /** Gắn thẻ từ khóa cơ hội trực tiếp vào 1 sản phẩm (F29) */
+  async attachListingTag(productId: string, tag: string): Promise<{ success: boolean; modified_count: number }> {
+    const res = await api.post(`${BASE}/listings/${productId}/attach-tag`, { tag });
+    return res.data;
+  },
+
   /** Ảnh sản phẩm (tối đa 6 data URL đã thu nhỏ, cùng sản phẩm) → tên gợi ý, danh mục, chất liệu, các màu. */
   async recognizeProductImage(imageDataUrls: string[]): Promise<ImageRecognitionResult> {
     const res = await api.post(`${BASE}/product/recognize-image`, { images: imageDataUrls.slice(0, 6) }, { timeout: 50000 });

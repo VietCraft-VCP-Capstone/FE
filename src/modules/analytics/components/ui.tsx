@@ -33,6 +33,7 @@ export function InfoTip({ text, label = 'Xem giải thích', wide = false }: { t
 }
 
 export function InsightCard({
+  id,
   title,
   info,
   description,
@@ -43,6 +44,7 @@ export function InsightCard({
   bare = false,
   children,
 }: {
+  id?: string;
   bare?: boolean;
   title?: string;
   info?: React.ReactNode;
@@ -53,9 +55,9 @@ export function InsightCard({
   bodyClassName?: string;
   children: React.ReactNode;
 }) {
-  if (bare) return <div className="min-w-0">{children}</div>;
+  if (bare) return <div id={id} className="min-w-0">{children}</div>;
   return (
-    <section className={`flex min-w-0 flex-col rounded-md border border-stone-200 bg-white ${className || ''}`}>
+    <section id={id} className={`flex min-w-0 flex-col rounded-md border border-stone-200 bg-white ${className || ''}`}>
       {(title || action) && (
         <header className="flex flex-wrap items-start justify-between gap-3 border-b border-stone-100 px-4 py-3">
           <div className="min-w-0">

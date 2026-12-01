@@ -1,15 +1,18 @@
-import { useMemo } from 'react';
+import { useMemo, useRef, useState } from 'react';
 import { X } from 'lucide-react';
 import { ModalOverlay } from '../../../../shared/components/ModalOverlay';
 import type { HealthDraft } from '../../healthTypes';
+import type { Evidence } from '../../types/evidence';
 import { useFocusTrap } from '../../../../shared/hooks/useFocusTrap';
+import { EvidenceDrawer } from '../evidence/EvidenceDrawer';
 import { InsightBlock } from '../InsightBlock';
 import { Note } from '../ui';
 import { AiInsights } from './AiInsights';
-import { ImageVerdicts } from './ImageVerdicts';
 import { CriteriaTable } from './CriteriaTable';
+import { competitorPriceLink } from '../HealthParts';
 import { Recommendations } from './Recommendations';
 import { ScoreHero } from './ScoreHero';
+import { TagOpportunityTable } from './TagOpportunityTable';
 import { useHealthDraft } from './useHealthDraft';
 
 const HOSTED = new RegExp(`^https://res\\.cloudinary\\.com/${import.meta.env.VITE_CLOUDINARY_CLOUD_NAME || '[^/]+'}/image/upload/.`);
@@ -23,6 +26,11 @@ export function HealthDraftModal({ draft, onClose }: { draft: HealthDraft; onClo
   const { state, reload } = useHealthDraft({ ...rest, image_urls: urls });
 
   const panelRef = useFocusTrap(onClose);
+  const [evidence, setEvidence] = useState<Evidence | null>(null);
+  const imageSectionRef = useRef<HTMLElement>(null);
+  const tagsSectionRef = useRef<HTMLDivElement>(null);
+  const jumpToImages = () => imageSectionRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  const jumpToTags = () => tagsSectionRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
 
   return (
     <ModalOverlay>
@@ -41,20 +49,40 @@ export function HealthDraftModal({ draft, onClose }: { draft: HealthDraft; onClo
             <Note tone="warn">{skipped} ảnh chưa được tải lên kho ảnh của sàn nên chưa phân tích được. Điểm ảnh sẽ đầy đủ hơn sau khi sản phẩm được đăng.</Note>
           )}
           <InsightBlock state={state} onRetry={reload} compact>
-            {data => (
-              <div className="space-y-3">
-                <section className="grid grid-cols-1 gap-6 rounded-2xl border border-stone-200/90 bg-white p-5 sm:grid-cols-12">
-                  <div className="sm:col-span-4"><ScoreHero data={data} /></div>
-                  <div className="sm:col-span-8"><CriteriaTable factors={data.factors} /></div>
-                </section>
-                <AiInsights items={data.ai} />
-                <ImageVerdicts data={data} />
-                <Recommendations data={data} />
-              </div>
-            )}
+            {data => {
+              const priceCompetitorHref = competitorPriceLink(data.search?.category ?? draft.category);
+              return (
+                <div className="space-y-3">
+                  <section className="grid grid-cols-1 gap-6 rounded-2xl border border-stone-200/90 bg-white p-5 sm:grid-cols-12">
+                    <div className="sm:col-span-4"><ScoreHero data={data} /></div>
+                    <div className="sm:col-span-8">
+                      <CriteriaTable
+                        factors={data.factors}
+                        checks={data.checks}
+                        snapshot={data.content_snapshot}
+                        onJumpToImages={jumpToImages}
+                        onJumpToTags={jumpToTags}
+                        priceCompetitorHref={priceCompetitorHref}
+                        priceLinkNewTab
+                      />
+                    </div>
+                  </section>
+                  <AiInsights data={data} sectionRef={imageSectionRef} />
+                  <Recommendations data={data} priceCompetitorHref={priceCompetitorHref} priceLinkNewTab />
+                  <div ref={tagsSectionRef}>
+                    <TagOpportunityTable
+                      keywords={data.tag_opportunities ?? []}
+                      currentTags={data.content_snapshot?.tags}
+                      onOpenEvidence={setEvidence}
+                    />
+                  </div>
+                </div>
+              );
+            }}
           </InsightBlock>
         </div>
       </div>
+      <EvidenceDrawer evidence={evidence} open={Boolean(evidence)} onClose={() => setEvidence(null)} />
     </ModalOverlay>
   );
 }

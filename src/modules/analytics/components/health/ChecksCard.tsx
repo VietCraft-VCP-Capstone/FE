@@ -1,9 +1,9 @@
 import { useState } from 'react';
-import { ShieldAlert } from 'lucide-react';
+import { ArrowUpRight, ShieldAlert } from 'lucide-react';
 import { analyticsApi } from '../../services/analyticsApi';
 import type { HealthCheck, ListingHealth } from '../../healthTypes';
 import { Chip } from '../ui';
-import { HINT_CHIP, PILLAR_LABEL, PILLAR_ORDER, SEVERITY_CHIP, evidenceRows, imageRows } from './checkLabels';
+import { HINT_CHIP, PILLAR_LABEL, PILLAR_ORDER, SEVERITY_CHIP, evidenceRows, imageRows, matchedProducts } from './checkLabels';
 
 const CARD = 'rounded-2xl border border-stone-200/90 bg-white p-5 shadow-2xs sm:p-6';
 
@@ -12,6 +12,7 @@ const isShown = (c: HealthCheck) => c.mode !== 'shadow' && c.severity !== 'pass'
 function CheckRow({ c, productId, onDismiss }: { c: HealthCheck; productId: string; onDismiss: (id: string) => void }) {
   const chip = c.mode === 'hint' ? HINT_CHIP : SEVERITY_CHIP[c.severity];
   const rows = [...imageRows(c), ...evidenceRows(c.evidence)];
+  const matched = matchedProducts(c.evidence);
   const dismiss = () => {
     onDismiss(c.id);
     analyticsApi.recordHealthAction(productId, { recommendation_id: c.id, action: 'dismiss', kind: c.pillar }).catch(() => undefined);
@@ -24,6 +25,22 @@ function CheckRow({ c, productId, onDismiss }: { c: HealthCheck; productId: stri
         {rows.length > 0 && (
           <p className="m-0 mt-1 flex flex-wrap gap-x-4 text-xs text-stone-600">
             {rows.map(r => <span key={r.label}>{r.label}: <b className="font-semibold text-stone-800">{r.value}</b></span>)}
+          </p>
+        )}
+        {matched.length > 0 && (
+          <p className="m-0 mt-1.5 flex flex-wrap gap-x-4 gap-y-1 text-xs">
+            {matched.map((pid, i) => (
+              <a
+                key={pid}
+                href={`/products/${pid}`}
+                target="_blank"
+                rel="noreferrer"
+                className="inline-flex items-center gap-0.5 font-semibold text-[#007700] no-underline hover:underline"
+              >
+                Xem sản phẩm có ảnh trùng{matched.length > 1 ? ` ${i + 1}` : ''}
+                <ArrowUpRight size={12} aria-hidden />
+              </a>
+            ))}
           </p>
         )}
       </div>
