@@ -46,7 +46,7 @@ export const INSIGHTS_NAV: InsightNavGroup[] = [
     ],
   },
   {
-    // F32, F33, F36 gộp một trang. F35 (giá), F34 (từ khoá) bỏ tab riêng, chỉ mở từ link "Xem".
+    // F32, F33, F36 gộp một trang (kèm phần phân bố giá). F34 (từ khoá) bỏ tab riêng, chỉ mở từ link "Xem".
     label: 'Đối thủ cạnh tranh',
     hint: 'So sánh với shop cùng ngành',
     items: [

@@ -102,7 +102,10 @@ export function PriceDistribution({ points, khac = [], tenDm, loaiBanDau, moSan 
   const [loaiChon, setLoai] = useState<string>(loaiBanDau ?? '');
   const [clChon, setCl] = useState<string | null>(null);
   const [mo, setMo] = useState(moSan);
-  const loai = loaiDs.some(l => l.khoa === loaiChon) ? loaiChon : loaiDs[0]?.khoa ?? '';
+  const loai = (loaiChon
+    ? loaiDs.find(l => l.khoa === loaiChon)?.khoa
+      ?? loaiDs.find(l => l.ten.toLowerCase() === loaiChon.toLowerCase())?.khoa
+    : undefined) ?? loaiDs[0]?.khoa ?? '';
   const tenLoai = loaiDs.find(l => l.khoa === loai)?.ten ?? '';
   const coKhac = loaiDs.some(l => l.khac);
 
@@ -174,7 +177,7 @@ export function PriceDistribution({ points, khac = [], tenDm, loaiBanDau, moSan 
   );
 
   return (
-    <InsightCard title="Phân bố giá" info={`${GIAI_THICH.vungGia} Đang tính trên ${count(nhom.length)} sản phẩm của ${count(soShop)} shop.`} action={boLoc}>
+    <InsightCard id="gia" className="scroll-mt-16" title="Phân bố giá" info={`${GIAI_THICH.vungGia} Đang tính trên ${count(nhom.length)} sản phẩm của ${count(soShop)} shop.`} action={boLoc}>
       <div className="space-y-4">
         <div className="flex flex-wrap items-end gap-x-8 gap-y-3">
           <div>
