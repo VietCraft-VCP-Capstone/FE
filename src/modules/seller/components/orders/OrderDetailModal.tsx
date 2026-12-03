@@ -1,6 +1,6 @@
 
 
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { ExternalLink, Package, X, Printer, Loader2, CheckCircle2 } from 'lucide-react';
 
 import { ModalOverlay } from '../../../../shared/components/ModalOverlay';
@@ -9,6 +9,7 @@ import type { SellerOrder } from '../../types/order';
 import type { StatusAction } from './orderStatusMeta';
 import { CARRIER_LABEL, NEXT_ACTIONS, PAYMENT_LABEL, PAYMENT_STATUS_LABEL, STATUS_META } from './orderStatusMeta';
 import { DetailRow, ItemThumb, StatusBadge } from './SellerOrdersUi';
+import { RejectOrderModal } from './RejectOrderModal';
 import { sellerOrdersService } from '../../services/sellerOrdersService';
 
 const SECTION_TITLE = 'm-0 mb-2 text-[11px] font-bold uppercase tracking-wider text-stone-500';
@@ -29,7 +30,15 @@ export function OrderDetailModal({
   const [dispatchingPrinter, setDispatchingPrinter] = useState(false);
   const [approving, setApproving] = useState(false);
   const [rejecting, setRejecting] = useState(false);
+  const [rejectModalOpen, setRejectModalOpen] = useState(false);
+  const [rejectError, setRejectError] = useState('');
   const [printerMsg, setPrinterMsg] = useState<{ type: 'success' | 'error'; text: string } | null>(null);
+
+  useEffect(() => {
+    setRejectModalOpen(false);
+    setRejectError('');
+    setPrinterMsg(null);
+  }, [order?.orderCode]);
 
   if (!order) return null;
 
@@ -70,26 +79,29 @@ export function OrderDetailModal({
     }
   };
 
-  const handleRejectOrder = async () => {
-    const promptText = isPodOrder
-      ? 'Nhập lý do từ chối đơn in này (ví dụ: File in bị vỡ, hết phôi):'
-      : 'Nhập lý do từ chối đơn hàng này (ví dụ: Tạm hết hàng tồn kho):';
-    const reason = window.prompt(promptText);
-    if (!reason) return;
+  const handleRejectOrder = () => {
+    setRejectError('');
+    setRejectModalOpen(true);
+  };
+
+  const submitRejectOrder = async (reason: string) => {
     setRejecting(true);
+    setRejectError('');
     setPrinterMsg(null);
     try {
       const res = await sellerOrdersService.rejectOrder(order.orderCode, reason);
+      setRejectModalOpen(false);
       setPrinterMsg({ type: 'success', text: res.message || 'Đã từ chối đơn hàng.' });
       if (onRefresh) onRefresh();
     } catch (err: any) {
-      setPrinterMsg({ type: 'error', text: err.response?.data?.error || err.message || 'Lỗi khi từ chối đơn.' });
+      setRejectError(err.response?.data?.error || err.message || 'Lỗi khi từ chối đơn.');
     } finally {
       setRejecting(false);
     }
   };
 
   return (
+    <>
     <ModalOverlay>
       <div className="flex max-h-[90vh] w-full max-w-4xl animate-scale-up flex-col overflow-hidden rounded-2xl border border-stone-200 bg-white shadow-2xl">
         {/* ---------------------------------------------------------- đầu -- */}
@@ -514,5 +526,18 @@ export function OrderDetailModal({
         </div>
       </div>
     </ModalOverlay>
+    <RejectOrderModal
+      isOpen={rejectModalOpen}
+      orderCode={order.orderCode}
+      isPodOrder={isPodOrder}
+      loading={rejecting}
+      apiError={rejectError}
+      onClearError={() => setRejectError('')}
+      onClose={() => {
+        if (!rejecting) setRejectModalOpen(false);
+      }}
+      onConfirm={reason => void submitRejectOrder(reason)}
+    />
+    </>
   );
 }
