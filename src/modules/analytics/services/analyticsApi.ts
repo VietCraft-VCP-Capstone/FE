@@ -285,7 +285,11 @@ export interface SmartProductSuggestionResult {
     cost_analysis?: {
       tiers: Record<'low' | 'rec' | 'high' | 'premium', { price: number; profit_vnd: number; margin_pct: number }>;
       position: 'below_p25' | 'p25_p50' | 'p50_p75' | 'above_p75' | null;
-      verdict: 'ok' | 'tight' | 'uncompetitive' | 'loss' | 'no_market';
+      verdict: 'ok' | 'tight' | 'reduced' | 'uncompetitive' | 'loss' | 'no_market';
+      break_even_price: number;
+      min_price: number;
+      target_margin_pct: number;
+      max_cost: number | null;
       verdict_text: string;
     } | null;
     demand_signal?: { keyword: string; momentum: number; direction: 'up' | 'down' | 'flat' } | null;
