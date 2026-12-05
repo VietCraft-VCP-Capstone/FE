@@ -129,7 +129,7 @@ export function MarketRank({
   }
 
   return (
-    <Tooltip title={`Hạng ${rank.rank}/${rank.of} sản phẩm cùng mục "${category}" trên toàn sàn`}>
+    <Tooltip title={`Hạng ${rank.rank}/${rank.of} sản phẩm cùng mục "${category}" trên toàn sàn. Cùng số liệu thì cùng hạng.`}>
       <div className="inline-flex cursor-help items-center gap-1.5 whitespace-nowrap">
         <span className="text-xs font-semibold tabular-nums text-stone-800">
           <span className={info.tier === 'top' ? 'font-extrabold text-[#007700]' : 'font-bold text-stone-900'}>

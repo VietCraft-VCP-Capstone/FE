@@ -403,14 +403,10 @@ function BangSoSanh({ me, ds, chon, onChon, canTrack, trackedIds, pendingShop, k
                 </O>
               ))}
             </Dong>
-            <Dong ten="Cơ cấu sản phẩm" goiY="Sản phẩm của shop trong danh mục này, theo loại hàng và chất liệu.">
+            <Dong ten="Số sản phẩm" goiY="Số sản phẩm đang bán của shop trong danh mục này.">
               {cot.map(s => (
                 <O key={s.shop_id}>
-                  <span className="block">{so(`${count(s.n_listings)} sản phẩm`)}</span>
-                  <span className="block text-xs text-stone-500">
-                    {s.types.map(t => `${t.count} ${t.name.toLowerCase()}`).join(', ')}
-                    {s.materials.length > 0 && ` · ${s.materials.join(', ')}`}
-                  </span>
+                  {so(`${count(s.n_listings)} sản phẩm`)}
                 </O>
               ))}
             </Dong>

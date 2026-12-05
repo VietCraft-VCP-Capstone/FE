@@ -1,10 +1,12 @@
 import { ImageOff } from 'lucide-react';
+import { cdnThumb } from './cdnImage';
 
 export function Thumb({ src, size = 40 }: { src: string | null; size?: number }) {
   const box = { width: size, height: size };
   return src ? (
     <img
-      src={src}
+      src={cdnThumb(src, size)}
+      loading="lazy"
       alt=""
       style={box}
       className="shrink-0 rounded-xl border border-stone-200/90 object-cover shadow-2xs transition-transform duration-200 hover:scale-105"
