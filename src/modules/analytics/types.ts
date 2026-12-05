@@ -535,6 +535,8 @@ export interface Threat {
   similarity: number;
   matched_product_id: string | null;
   matched_title: string | null;
+  /** Không có mẫu khớp vì bạn bán cùng loại nhưng khác chất liệu / khác kiểu; null = bạn chưa bán loại này. */
+  unmatched_reason?: 'material' | 'subkind' | null;
   /** > 0: đối thủ rẻ hơn sản phẩm khớp của bạn bao nhiêu %. */
   price_gap_pct: number | null;
   near_identical?: boolean;
