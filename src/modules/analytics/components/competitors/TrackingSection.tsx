@@ -43,8 +43,11 @@ function SoVoiBan({ l, tagName }: { l: HangMoi; tagName: (t: string) => string }
   const pct = Math.round(th.similarity * 100);
   const ten = `“${th.matched_title}”`;
   const dam = (s: string) => <strong className="font-semibold text-stone-900">{s}</strong>;
+  const loai = (l.product_type_name ?? 'loại hàng này').toLowerCase();
   const giong = !th.matched_title
-    ? <>{dam(`Bạn chưa bán ${(l.product_type_name ?? 'loại hàng này').toLowerCase()}`)}{l.matched_tags?.length ? `, hiện ở đây vì trùng từ khoá “${tagName(l.matched_tags[0])}” của shop bạn` : ''}</>
+    ? th.unmatched_reason
+      ? <>{dam(`Khác ${th.unmatched_reason === 'material' ? 'chất liệu' : 'kiểu'} với ${loai} của bạn`)}, nên không so giá trực tiếp</>
+      : <>{dam(`Bạn chưa bán ${loai}`)}{l.matched_tags?.length ? `, hiện ở đây vì trùng từ khoá “${tagName(l.matched_tags[0])}” của shop bạn` : ''}</>
     : th.near_identical ? <>{dam('Gần như trùng')} {ten} của bạn (giống {pct}%)</>
       : th.similarity >= GIONG_MOT_PHAN ? <>{dam('Giống một phần')} {ten} của bạn (giống {pct}%)</>
         : <>{dam('Khác mẫu')} hàng của bạn, chỉ giống {pct}% với {ten}</>;
