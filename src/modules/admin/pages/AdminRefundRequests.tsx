@@ -4,6 +4,7 @@ import { getApiErrorMessage } from '../../../infrastructure/api/interceptors';
 import { refundService, type RefundRequest } from '../../order/services/refundService';
 import { AdminRefundDecisionForm } from '../components/refunds/AdminRefundDecisionForm';
 import { AdminRefundDetail } from '../components/refunds/AdminRefundDetail';
+import { refundAmountText } from '../../seller/components/refunds/refundMeta';
 import { PageHeader, SearchField, SegmentedControl, StatusPill } from '../components/AdminPrimitives';
 
 type Filter = 'ALL' | 'NORMAL' | 'POD';
@@ -62,7 +63,7 @@ export function AdminRefundRequests() {
           return <tr key={item._id} tabIndex={0} onClick={() => setSelected(item)} onKeyDown={event => { if (event.key === 'Enter' || event.key === ' ') { event.preventDefault(); setSelected(item); } }} className="cursor-pointer hover:bg-admin-canvas focus-visible:outline focus-visible:outline-2 focus-visible:outline-admin-brand">
             <td><p className="m-0 font-bold text-admin-ink">#{order?.order_code || String(item.order_id).slice(-12)}{testOrder && <span className="ml-2 rounded bg-sky-50 px-1.5 py-0.5 text-[10px] text-sky-800">TEST</span>}</p><p className="mb-0 mt-1 max-w-[320px] truncate text-xs text-admin-muted">{REASONS[item.reason_category] || item.reason_category} · {item.description}</p></td>
             <td className="text-admin-ink">{buyer?.full_name || buyer?.email || '—'}</td><td>{item.product_type === 'POD' ? 'POD' : 'Thường'}</td>
-            <td className="font-semibold tabular-nums text-admin-ink">{item.refund_type === 'FULL' ? 'Toàn bộ' : `${Number(item.refund_amount || 0).toLocaleString('vi-VN')} ₫`}</td>
+            <td className="font-semibold tabular-nums text-admin-ink">{refundAmountText(item)}</td>
             <td><StatusPill tone="warn">{statusText[item.status] || item.status}</StatusPill></td><td className="text-right font-semibold text-admin-brand">Xem chi tiết →</td>
           </tr>;
         })}</tbody>

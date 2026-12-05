@@ -1,4 +1,5 @@
 import api from '../../../infrastructure/api/interceptors';
+import type { DisputeAuditProfile } from '../../returns/services/returnService';
 
 export type RefundStatus = 'PENDING_SELLER' | 'SELLER_APPROVED' | 'SELLER_REJECTED' | 'PENDING_PRINTER' | 'PRINTER_APPROVED' | 'PRINTER_REJECTED' | 'DISPUTED' | 'ADMIN_APPROVED' | 'ADMIN_REJECTED' | 'REFUNDED' | 'TIMEOUT_ESCALATED';
 export interface RefundRequest {
@@ -15,10 +16,10 @@ export interface RefundRequest {
   status: RefundStatus;
   triage_result?: 'SELLER_RESPONSIBILITY' | 'PRINTER_RESPONSIBILITY';
   triage_checklist?: { evidence_reviewed: boolean; order_verified: boolean; artwork_checked: boolean; seller_terms_checked: boolean; note: string };
-  seller_response?: { decision: 'APPROVE' | 'REJECT'; note?: string; responded_at: string };
+  seller_response?: { decision: 'APPROVE' | 'REJECT'; note?: string; evidence?: string[]; responded_at: string };
   printer_response?: { decision: 'APPROVE' | 'REJECT'; note?: string; responded_at: string };
   dispute?: { reason: string; opened_at: string };
-  admin_decision?: { decision: 'APPROVE' | 'REJECT'; refund_type: 'FULL' | 'PARTIAL'; cost_bearer: 'SELLER' | 'PRINTER' | 'PLATFORM'; note: string };
+  admin_decision?: { decision: 'APPROVE' | 'REJECT'; refund_type: 'FULL' | 'PARTIAL'; cost_bearer: 'SELLER' | 'PRINTER' | 'PLATFORM' | 'BUYER'; note: string };
   sla_deadlines?: { seller_deadline: string; printer_deadline?: string };
   execution_status?: string;
   /** Lý do lần chuyển tiền hoàn gần nhất thất bại hoặc chưa chạy được. */
@@ -60,7 +61,8 @@ export const refundService = {
   sellerManualSettle: async (id: string, reference: string, note?: string) => unwrap<RefundRequest>(await api.post(`/seller/refund-requests/${encodeURIComponent(id)}/manual-settle`, { reference, note })),
   /** Seller chạy lại việc chuyển tiền hoàn khi lần trước lỗi. */
   sellerRetryExecution: async (id: string) => unwrap<RefundRequest>(await api.post(`/seller/refund-requests/${encodeURIComponent(id)}/retry-execution`)),
-  sellerDecision: async (id: string, decision: 'APPROVE' | 'REJECT', note: string) => unwrap<RefundRequest>(await api.post(`/seller/refund-requests/${encodeURIComponent(id)}/decision`, { decision, note })),
+  sellerDecision: async (id: string, decision: 'APPROVE' | 'REJECT', note: string, evidence?: string[]) => unwrap<RefundRequest>(await api.post(`/seller/refund-requests/${encodeURIComponent(id)}/decision`, { decision, note, evidence })),
   adminList: async () => unwrap<RefundRequest[]>(await api.get('/admin/refund-requests', { params: { status: 'DISPUTED' } })),
+  adminAuditProfile: async (id: string) => unwrap<DisputeAuditProfile>(await api.get(`/admin/refund-requests/${encodeURIComponent(id)}/audit-profile`)),
   adminResolve: async (id: string, payload: { decision: 'APPROVE' | 'REJECT'; cost_bearer: 'SELLER' | 'PRINTER' | 'PLATFORM'; refund_amount?: number; note: string }) => unwrap<RefundRequest>(await api.post(`/admin/refund-requests/${encodeURIComponent(id)}/resolve`, payload)),
 };
