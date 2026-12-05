@@ -13,7 +13,7 @@ import { count, money } from '../../../../shared/utils/format';
 import { MSG } from '../../services/analyticsApi';
 import type { Competitors } from '../../types';
 import { Chip, InsightCard, Note } from '../ui';
-import { CongTac, PhanTrang, catTrang } from './controls';
+import { CongTac, MOI_TRANG, PhanTrang, catTrang } from './controls';
 import { GIAI_THICH, NhanTinCay } from './explanations';
 
 const NUT_THEO_DOI =
@@ -50,7 +50,28 @@ export function Top20({ data, canTrack, trackedIds, pendingShop, khoa, full, onT
   ];
   const theoKhoa = new Map(cot.map(c => [c.key, c]));
   const c = dangXem ? theoKhoa.get(dangXem) : undefined;
-  const banChayToi = cuaToi[0];
+  const banChayToi = [...cuaToi].sort((a, b) => (a.rank_in_cat ?? Infinity) - (b.rank_in_cat ?? Infinity))[0];
+  // Lọt top trang đầu thì chen vào đúng hạng chung; không thì đứng riêng ở chân bảng.
+  const hangToi = banChayToi?.rank_in_cat ?? null;
+  const trongTop = hangToi != null && hangToi <= MOI_TRANG;
+  const viTriChen = trongTop && t === 1 ? Math.min(hangToi - 1, trangNay.length) : -1;
+  const dongToi = (vien: string) => banChayToi && (
+    <tr key="ban" className="bg-[#f3f8f1]">
+      <th scope="row" className={`${vien} py-2 pr-2 text-left font-bold text-[#005B00]`}>Bạn</th>
+      <td className={`max-w-0 ${vien} px-2 py-2`}>
+        <span className="flex min-w-0 flex-col sm:flex-row sm:items-baseline sm:gap-2">
+          <span className="min-w-0 truncate font-semibold text-stone-900" title={banChayToi.title}>{banChayToi.title}</span>
+          {hangToi != null && <span className="shrink-0 text-xs text-stone-500">· hạng {count(hangToi)} nếu tính chung</span>}
+        </span>
+      </td>
+      <td className={`whitespace-nowrap ${vien} px-2 py-2 text-xs text-stone-600`}>{data.price_points?.find(p => p.listing_id === banChayToi.listing_id)?.product_type_name ?? ''}</td>
+      <td className={`whitespace-nowrap ${vien} px-2 py-2 text-right font-semibold tabular-nums text-stone-900`}>{money(banChayToi.price_vnd)}</td>
+      <td className={`whitespace-nowrap ${vien} px-2 py-2 text-right tabular-nums text-stone-700`}>{banChayToi.est_sales_90d > 0 ? count(banChayToi.est_sales_90d) : <span className="text-stone-400">Chưa có đơn</span>}</td>
+      <td className={`${vien} px-2 py-2 text-right tabular-nums text-stone-700`}>{count(banChayToi.n_reviews ?? 0)}</td>
+      <td className={`${vien} px-2 py-2 text-right tabular-nums text-stone-700`}>{count(banChayToi.favorite_count ?? 0)}</td>
+      {canTrack && <td className={vien} />}
+    </tr>
+  );
   const tongDg = rows.reduce((s, r) => s + (r.n_reviews ?? 0), 0);
   const dgTop5 = rows.slice(0, 5).reduce((s, r) => s + (r.n_reviews ?? 0), 0);
 
@@ -89,7 +110,8 @@ export function Top20({ data, canTrack, trackedIds, pendingShop, khoa, full, onT
                     </tr>
                   </thead>
                   <tbody>
-                    {trangNay.map(r => (
+                    {trangNay.map((r, i) => [
+                      i === viTriChen && dongToi('border-y-2 border-[#cfe3c9]'),
                       <tr key={r.listing_id}>
                         <td className="border-b border-stone-100 py-2 pr-2 font-bold tabular-nums text-stone-500">{r.rank}</td>
                         <td className="max-w-0 border-b border-stone-100 px-2 py-2">
@@ -121,29 +143,12 @@ export function Top20({ data, canTrack, trackedIds, pendingShop, khoa, full, onT
                             ))}
                           </td>
                         )}
-                      </tr>
-                    ))}
+                      </tr>,
+                    ])}
+                    {viTriChen === trangNay.length && dongToi('border-t-2 border-[#cfe3c9]')}
                   </tbody>
-                  {/* BR-189: shop bạn không nằm trong top 20; sản phẩm bán chạy nhất của bạn đứng riêng ở chân bảng, ngoài phân trang. */}
-                  {banChayToi && (
-                    <tfoot>
-                      <tr className="bg-[#f3f8f1]">
-                        <th scope="row" className="border-t-2 border-[#cfe3c9] py-2 pr-2 text-left font-bold text-[#005B00]">Bạn</th>
-                        <td className="max-w-0 border-t-2 border-[#cfe3c9] px-2 py-2">
-                          <span className="flex min-w-0 flex-col sm:flex-row sm:items-baseline sm:gap-2">
-                            <span className="min-w-0 truncate font-semibold text-stone-900" title={banChayToi.title}>{banChayToi.title}</span>
-                            {banChayToi.rank_in_cat != null && <span className="shrink-0 text-xs text-stone-500">· hạng {count(banChayToi.rank_in_cat)} nếu tính chung</span>}
-                          </span>
-                        </td>
-                        <td className="whitespace-nowrap border-t-2 border-[#cfe3c9] px-2 py-2 text-xs text-stone-600">{data.price_points?.find(p => p.listing_id === banChayToi.listing_id)?.product_type_name ?? ''}</td>
-                        <td className="whitespace-nowrap border-t-2 border-[#cfe3c9] px-2 py-2 text-right font-semibold tabular-nums text-stone-900">{money(banChayToi.price_vnd)}</td>
-                        <td className="whitespace-nowrap border-t-2 border-[#cfe3c9] px-2 py-2 text-right tabular-nums text-stone-700">{banChayToi.est_sales_90d > 0 ? count(banChayToi.est_sales_90d) : <span className="text-stone-400">Chưa có đơn</span>}</td>
-                        <td className="border-t-2 border-[#cfe3c9] px-2 py-2 text-right tabular-nums text-stone-700">{count(banChayToi.n_reviews ?? 0)}</td>
-                        <td className="border-t-2 border-[#cfe3c9] px-2 py-2 text-right tabular-nums text-stone-700">{count(banChayToi.favorite_count ?? 0)}</td>
-                        {canTrack && <td className="border-t-2 border-[#cfe3c9]" />}
-                      </tr>
-                    </tfoot>
-                  )}
+                  {/* BR-189: sản phẩm của bạn không tính vào top đối thủ; ngoài top 5 thì đứng riêng ở chân bảng, ngoài phân trang. */}
+                  {!trongTop && banChayToi && <tfoot>{dongToi('border-t-2 border-[#cfe3c9]')}</tfoot>}
                 </table>
               </div>
               <PhanTrang trang={t} tong={rows.length} onDoi={setTrang} nhan="Các trang của bảng xếp hạng top 20" />

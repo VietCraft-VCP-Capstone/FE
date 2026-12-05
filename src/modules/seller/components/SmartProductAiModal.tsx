@@ -72,7 +72,6 @@ export function SmartProductAiModal({
   // User selections inside modal
   const [chosenTitle, setChosenTitle] = useState('');
   const [chosenPrice, setChosenPrice] = useState<number>(0);
-  const [chosenMarkup, setChosenMarkup] = useState<number>(0);
   // Seller tự chọn mức giá: không bắt buộc lấy giá AI đề xuất
   const [priceChoice, setPriceChoice] = useState<'rec' | 'p25' | 'p50' | 'p75' | 'custom'>('rec');
   const [customPrice, setCustomPrice] = useState<string>('');
@@ -172,9 +171,6 @@ export function SmartProductAiModal({
           setChosenPrice(result.pricing_insight.recommended_price);
           setPriceChoice('rec');
           setCustomPrice('');
-          setChosenMarkup(isPod && blankCost > 0
-            ? markupFor(result.pricing_insight.recommended_price)
-            : 0);
         }
         if (result.suggested_tags) {
           // Chọn sẵn 5 thẻ đầu (AI đã xếp thẻ sát sản phẩm lên trước) — seller bấm để bỏ/chọn thêm
@@ -243,8 +239,6 @@ export function SmartProductAiModal({
   const selectPrice = (choice: 'rec' | 'p25' | 'p50' | 'p75' | 'custom', value: number) => {
     setPriceChoice(choice);
     setChosenPrice(value);
-    // POD: giá bán = giá phôi + markup → đổi mức giá thì markup đổi theo
-    if (isPod && blankCost > 0) setChosenMarkup(markupFor(value));
   };
 
   /** Số seller thật sự nhận ở giá niêm yết `listPrice` (đã bỏ hoa hồng sàn, chưa trừ giá phôi). */
@@ -253,19 +247,23 @@ export function SmartProductAiModal({
   /** Tiền lời của seller ở giá niêm yết `listPrice`: bỏ hoa hồng sàn rồi trừ giá phôi. */
   const markupFor = (listPrice: number) => Math.max(0, netFor(listPrice) - blankCost);
 
+  const effectivePrice = priceChoice === 'custom'
+    ? (Number(customPrice) || 0)
+    : (chosenPrice || data?.pricing_insight?.recommended_price || 0);
+  const effectiveMarkup = isPod && effectivePrice > 0 && blankCost > 0
+    ? markupFor(effectivePrice)
+    : 0;
+
   const handleApplySinglePrice = () => {
-    const p = chosenPrice || data?.pricing_insight?.recommended_price || 0;
-    if (p > 0 && onApplyPrice) {
-      onApplyPrice(p);
+    if (effectivePrice > 0 && onApplyPrice) {
+      onApplyPrice(effectivePrice);
       markApplied('price');
     }
   };
 
   const handleApplySingleMarkup = () => {
-    // Không lùi về recommended_markup của AI: số đó chưa trừ phí sàn nên cao hơn tiền lời thật
-    const m = chosenMarkup;
-    if (m > 0 && onApplyMarkup) {
-      onApplyMarkup(m);
+    if (effectivePrice > 0 && onApplyMarkup) {
+      onApplyMarkup(effectiveMarkup);
       markApplied('markup');
     }
   };
@@ -296,8 +294,8 @@ export function SmartProductAiModal({
   };
 
   const handleApplyAllChanges = (confirmed = false) => {
-    const finalPrice = needsCost ? 0 : (chosenPrice || data?.pricing_insight?.recommended_price || 0);
-    const finalMarkup = chosenMarkup;
+    const finalPrice = needsCost ? 0 : effectivePrice;
+    const finalMarkup = effectiveMarkup;
     const finalTitle = chosenTitle || (data?.suggested_titles?.[0] ?? '');
     const finalDesc = descDraft;
     const finalTags = selectedTags;
@@ -328,7 +326,7 @@ export function SmartProductAiModal({
     } else {
       if (onApplyTitle && finalTitle) onApplyTitle(finalTitle);
       if (onApplyPrice && finalPrice > 0) onApplyPrice(finalPrice);
-      if (onApplyMarkup && finalMarkup > 0) onApplyMarkup(finalMarkup);
+      if (onApplyMarkup && finalPrice > 0) onApplyMarkup(finalMarkup);
       if (onApplyDescription && finalDesc) onApplyDescription(finalDesc);
       if (onApplyTags && finalTags.length > 0) onApplyTags(finalTags);
       if (onApplyMaterial && finalMaterial) onApplyMaterial(finalMaterial);
@@ -637,14 +635,15 @@ export function SmartProductAiModal({
                               {priceChoice === 'rec' ? 'Giá gợi ý' : 'Giá bạn chọn'}
                             </span>
                             <div className="text-xl font-black text-emerald-700">
-                              {(chosenPrice || data.pricing_insight.recommended_price).toLocaleString('vi-VN')}đ
+                              {effectivePrice.toLocaleString('vi-VN')}đ
                             </div>
                           </div>
-                          {onApplyPrice && !isPod && (
+                          {onApplyPrice && (
                             <button
                               type="button"
                               onClick={handleApplySinglePrice}
-                              className="w-full py-1.5 px-2 bg-emerald-600 hover:bg-emerald-700 text-white rounded-xl text-[11px] font-bold shadow-xs transition flex items-center justify-center cursor-pointer active:scale-95"
+                              disabled={effectivePrice <= 0}
+                              className="w-full py-1.5 px-2 bg-emerald-600 hover:bg-emerald-700 text-white rounded-xl text-[11px] font-bold shadow-xs transition flex items-center justify-center cursor-pointer active:scale-95 disabled:opacity-50"
                             >
                               <span>{appliedField === 'price' ? 'Đã áp dụng' : 'Áp dụng giá này'}</span>
                             </button>
@@ -670,8 +669,8 @@ export function SmartProductAiModal({
                             </span>
                             <div className="text-xl font-black text-amber-700">
                               {isPod
-                                ? `${chosenMarkup.toLocaleString('vi-VN')}đ`
-                                : `${netFor(chosenPrice || data.pricing_insight.recommended_price).toLocaleString('vi-VN')}đ`}
+                                ? `${effectiveMarkup.toLocaleString('vi-VN')}đ`
+                                : `${netFor(effectivePrice).toLocaleString('vi-VN')}đ`}
                             </div>
                             {isPod && blankCost > 0 && (
                               <p className="text-[10px] text-amber-800/80 font-medium">

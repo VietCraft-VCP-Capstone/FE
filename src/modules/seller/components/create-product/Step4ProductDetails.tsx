@@ -5,6 +5,7 @@ import SmartProductAiModal from '../SmartProductAiModal';
 import { HealthPreviewSection } from './HealthPreviewSection';
 import { ProposeCategoryModal } from './ProposeCategoryModal';
 import { VariantPricingTable, type SelectedVariants } from './VariantPricingTable';
+import { netFromGross } from '../../../../shared/utils/commission';
 
 interface Step4Props {
     title: string;
@@ -71,6 +72,19 @@ export function Step4ProductDetails({
     };
 
     const suggestedTags = availableTags.filter((t: any) => !selectedTags.includes(t.name)).slice(0, 8);
+
+    const applyTargetPrice = (targetPrice: number) => {
+        const netTarget = netFromGross(targetPrice, Number(commissionPercent) || 0);
+        setSelectedVariants((prev: any) => {
+            const next = { ...prev };
+            (blank?.variations || []).forEach((v: any) => {
+                if (!next[v.sku]) return;
+                const base = Number(v.base_cost) || 0;
+                next[v.sku] = { ...next[v.sku], markup: String(Math.max(0, netTarget - base)) };
+            });
+            return next;
+        });
+    };
 
     return (
         <div className="flex flex-col gap-6 animate-fade-in">
@@ -288,6 +302,7 @@ export function Step4ProductDetails({
                 onApplyTitle={setTitle}
                 onApplyDescription={setDescription}
                 onApplyTags={(tags) => tags.forEach(t => handleAddTag(t))}
+                onApplyPrice={applyTargetPrice}
                 onApplyMarkup={(markupVal) => {
                     setSelectedVariants((prev: any) => {
                         const next = { ...prev };
@@ -302,7 +317,9 @@ export function Step4ProductDetails({
                     if (aiData.description) setDescription(aiData.description);
                     if (aiData.categoryId) setCategoryId(aiData.categoryId);
                     if (aiData.tags?.length) aiData.tags.forEach((t: string) => handleAddTag(t));
-                    if (aiData.markup && aiData.markup > 0) {
+                    if (aiData.price > 0) {
+                        applyTargetPrice(aiData.price);
+                    } else if (aiData.markup !== undefined) {
                         setSelectedVariants((prev: any) => {
                             const next = { ...prev };
                             Object.keys(next).forEach(sku => {

@@ -50,22 +50,30 @@ const PILL_DANG_XEM = '!border-[#007700] !bg-[#007700] !text-white';
 
 const MO_PHAN = 'doi-thu:mo-phan';
 
-/** Cuộn đúng khung nội dung của khu người bán, không kéo cả cửa sổ (mất thanh tiêu đề). Chừa chỗ cho thanh dính. */
-function cuonToi(idGoc: string) {
-  const id = TEN_CU[idGoc] ?? idGoc;
-  const el = document.getElementById(id);
-  if (!el) return;
-  // Phần đang thu gọn thì mở ra trước, để nhảy tới là thấy nội dung.
-  window.dispatchEvent(new CustomEvent(MO_PHAN, { detail: id }));
+function cuonTieuChuan(el: HTMLElement, topZero: boolean) {
   const khung = el.closest('.seller-content');
   const muot = !window.matchMedia('(prefers-reduced-motion: reduce)').matches;
   if (!(khung instanceof HTMLElement)) {
     el.scrollIntoView({ block: 'start' });
   } else {
-    const top = id === MUC[0].id ? 0 : el.getBoundingClientRect().top - khung.getBoundingClientRect().top + khung.scrollTop - 64;
+    const top = topZero ? 0 : el.getBoundingClientRect().top - khung.getBoundingClientRect().top + khung.scrollTop - 64;
     khung.scrollTo({ top, behavior: muot ? 'smooth' : 'auto' });
   }
-  if (id !== MUC[0].id) nhayLen(el, muot);
+  if (!topZero) nhayLen(el, muot);
+}
+
+/** Cuộn đúng khung nội dung của khu người bán, không kéo cả cửa sổ (mất thanh tiêu đề). Chừa chỗ cho thanh dính. */
+function cuonToi(idGoc: string) {
+  const sectionId = TEN_CU[idGoc] ?? idGoc;
+  // Phần đang thu gọn thì mở ra trước, để nhảy tới là thấy nội dung.
+  window.dispatchEvent(new CustomEvent(MO_PHAN, { detail: sectionId }));
+  const targetId = idGoc === 'gia' ? 'gia' : sectionId;
+  const run = () => {
+    const el = document.getElementById(targetId) ?? document.getElementById(sectionId);
+    if (el) cuonTieuChuan(el, sectionId === MUC[0].id && targetId === sectionId);
+  };
+  if (document.getElementById(targetId)) run();
+  else requestAnimationFrame(run);
 }
 
 /** Nháy viền xanh hai lần ở phần vừa cuộn tới, để người dùng biết mình đang đứng ở đâu. Chờ cuộn mượt xong mới nháy. */
@@ -446,8 +454,8 @@ export function CompetitorsPage() {
                 {/* SRS 3.9.1 trước, phần bổ sung (phân bố giá) sau. key theo danh mục: đổi danh mục thì bộ lọc, trang đang xem về mặc định. */}
                 <Top20 key={`top-${data.category_id}`} data={data} canTrack={canTrack} trackedIds={trackedIds} pendingShop={pendingShop} khoa={khoa} full={full} onTrack={track} />
                 {(data.price_points?.length ?? 0) > 0 && (
-                  // Có ?loai= thì mỗi lần bấm "Xem" (key điều hướng mới) chọn lại loại hàng và mở sẵn biểu đồ.
-                  <PriceDistribution key={`gia-${data.category_id}-${loaiUrl ? key : ''}`} points={data.price_points!} khac={data.price_points_other} tenDm={tenDm} loaiBanDau={loaiUrl} moSan={Boolean(loaiUrl)} />
+                  // Có ?loai= hoặc #gia thì mỗi lần điều hướng tới đây chọn lại loại hàng và mở sẵn biểu đồ.
+                  <PriceDistribution key={`gia-${data.category_id}-${loaiUrl || hash === '#gia' ? key : ''}`} points={data.price_points!} khac={data.price_points_other} tenDm={tenDm} loaiBanDau={loaiUrl} moSan={Boolean(loaiUrl) || hash === '#gia'} />
                 )}
               </div>
             )}

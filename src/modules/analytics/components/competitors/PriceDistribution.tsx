@@ -102,7 +102,10 @@ export function PriceDistribution({ points, khac = [], tenDm, loaiBanDau, moSan 
   const [loaiChon, setLoai] = useState<string>(loaiBanDau ?? '');
   const [clChon, setCl] = useState<string | null>(null);
   const [mo, setMo] = useState(moSan);
-  const loai = loaiDs.some(l => l.khoa === loaiChon) ? loaiChon : loaiDs[0]?.khoa ?? '';
+  const loai = (loaiChon
+    ? loaiDs.find(l => l.khoa === loaiChon)?.khoa
+      ?? loaiDs.find(l => l.ten.toLowerCase() === loaiChon.toLowerCase())?.khoa
+    : undefined) ?? loaiDs[0]?.khoa ?? '';
   const tenLoai = loaiDs.find(l => l.khoa === loai)?.ten ?? '';
   const coKhac = loaiDs.some(l => l.khac);
 
@@ -113,7 +116,8 @@ export function PriceDistribution({ points, khac = [], tenDm, loaiBanDau, moSan 
     if (!p.is_mine) demCl.set(k, (demCl.get(k) ?? 0) + 1);
     else if (k !== KHONG_GHI) clToi.set(k, (clToi.get(k) ?? 0) + 1);
   }));
-  const clMacDinh = [...clToi.entries()].sort((a, b) => b[1] - a[1])[0]?.[0] ?? TAT_CA;
+  // Chỉ mặc định chất liệu đối thủ cũng có: ô chọn chỉ liệt kê chất liệu của đối thủ, lệch thì nhãn hiện sai.
+  const clMacDinh = [...clToi.entries()].filter(([k]) => demCl.has(k)).sort((a, b) => b[1] - a[1])[0]?.[0] ?? TAT_CA;
   const cl = clChon !== null && (clChon === TAT_CA || demCl.has(clChon)) ? clChon : clMacDinh;
   // Biến thể khác chất liệu có giá riêng: đang lọc chất liệu nào thì dùng giá của chất liệu đó.
   const cungLoai = goc.map(p => {
@@ -174,7 +178,7 @@ export function PriceDistribution({ points, khac = [], tenDm, loaiBanDau, moSan 
   );
 
   return (
-    <InsightCard title="Phân bố giá" info={`${GIAI_THICH.vungGia} Đang tính trên ${count(nhom.length)} sản phẩm của ${count(soShop)} shop.`} action={boLoc}>
+    <InsightCard id="gia" className="scroll-mt-16" title="Phân bố giá" info={`${GIAI_THICH.vungGia} Đang tính trên ${count(nhom.length)} sản phẩm của ${count(soShop)} shop.`} action={boLoc}>
       <div className="space-y-4">
         <div className="flex flex-wrap items-end gap-x-8 gap-y-3">
           <div>

@@ -38,12 +38,15 @@ export interface ProductReviewsResponse {
 }
 
 export const reviewService = {
-  getProductReviews: async (productId: string): Promise<ProductReviewsResponse> => {
+  getProductReviews: async (
+    productId: string,
+    params?: { page?: number; limit?: number; rating?: number },
+  ): Promise<ProductReviewsResponse> => {
     try {
-      const res = await api.get(`/products/${productId}/reviews`);
+      const res = await api.get(`/products/${productId}/reviews`, { params });
       return res.data;
     } catch {
-      const res = await api.get(`/reviews/product/${productId}`);
+      const res = await api.get(`/reviews/product/${productId}`, { params });
       return res.data;
     }
   },

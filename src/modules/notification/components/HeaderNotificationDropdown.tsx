@@ -22,6 +22,8 @@ interface HeaderNotificationDropdownProps {
   className?: string;
 }
 
+const PAGE_SIZE = 30;
+
 function formatRelativeTime(dateStr: string): string {
   try {
     const diffMs = Date.now() - new Date(dateStr).getTime();
@@ -90,20 +92,24 @@ export function HeaderNotificationDropdown({
   const [loading, setLoading] = useState(false);
   const [activeTab, setActiveTab] = useState<'ALL' | 'UNREAD'>('ALL');
   const [unreadCount, setUnreadCount] = useState(0);
+  const [page, setPage] = useState(1);
+  const [hasMore, setHasMore] = useState(false);
 
-  // Tải danh sách thông báo từ API
-  const fetchNotifications = useCallback(async () => {
+  const fetchNotifications = useCallback(async (nextPage = 1) => {
     if (!isLoggedIn()) return;
     try {
       setLoading(true);
-      const res = await notificationService.getNotifications({ limit: 30 });
-      // Lọc bỏ tin nhắn chat (ngoại trừ message ra)
-      const validItems = (res.items || []).filter((n) => n.type !== ('NEW_MESSAGE' as any));
-      setNotifications(validItems);
-
-      const unread = validItems.filter((n) => !n.is_read).length;
-      setUnreadCount(unread);
-      onUnreadCountChange?.(unread);
+      const res = await notificationService.getNotifications({ page: nextPage, limit: PAGE_SIZE });
+      const items = (res.items || []).filter((n) => n.type !== ('NEW_MESSAGE' as any));
+      setNotifications((prev) => {
+        if (nextPage === 1) return items;
+        const seen = new Set(prev.map((n) => n.id || n._id));
+        return [...prev, ...items.filter((n) => !seen.has(n.id || n._id))];
+      });
+      setPage(nextPage);
+      setHasMore(nextPage < (res.totalPages || 0));
+      setUnreadCount(res.unreadCount ?? 0);
+      onUnreadCountChange?.(res.unreadCount ?? 0);
     } catch (err) {
       console.error('Lỗi tải thông báo header:', err);
     } finally {
@@ -113,7 +119,7 @@ export function HeaderNotificationDropdown({
 
   useEffect(() => {
     if (isOpen) {
-      fetchNotifications();
+      fetchNotifications(1);
     }
   }, [isOpen, fetchNotifications]);
 
@@ -347,6 +353,16 @@ export function HeaderNotificationDropdown({
               </div>
             );
           })
+        )}
+        {hasMore && notifications.length > 0 && (
+          <button
+            type="button"
+            onClick={() => fetchNotifications(page + 1)}
+            disabled={loading}
+            className="w-full py-2.5 text-xs font-semibold text-[#15803d] hover:bg-emerald-50 disabled:text-stone-400 transition-colors cursor-pointer"
+          >
+            {loading ? 'Đang tải...' : 'Xem thêm'}
+          </button>
         )}
       </div>
 

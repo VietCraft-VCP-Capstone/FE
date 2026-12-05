@@ -1,153 +1,179 @@
-import { Select, Table, Tooltip } from 'antd';
+import { useEffect, useState } from 'react';
+import { Table, Tooltip } from 'antd';
 import type { ColumnsType } from 'antd/es/table';
-import type { ListingRanking, RankMetric, RankingItem } from '../../rankingTypes';
+import { Link } from 'react-router-dom';
+import type { RankMetric } from '../../rankingTypes';
 import { cleanTitle } from '../../format';
 import { detailLink } from '../health/HealthCells';
 import { FOCUS } from '../health/healthStats';
 import { Thumb } from '../health/Thumb';
-import { Link } from 'react-router-dom';
-import { InsightList, MarketRank, MetricCell, RankBadge, RankingRowActions, ScoreTag } from './RankingCells';
-import { metricOf, valueOf } from './rankingMetrics';
+import { CategoryTag, InsightList, MarketRank, MetricCell, RankBadge, RankingRowActions, ScoreTag } from './RankingCells';
+import { metricOf, valueOf, type RankedRow } from './rankingMetrics';
 
-type Row = RankingItem & { rank: number };
+export function RankingTable({
+  rows,
+  total,
+  metric,
+  category,
+  multiCategory,
+  onCategory,
+}: {
+  rows: RankedRow[];
+  total: number;
+  metric: RankMetric;
+  category: string;
+  multiCategory: boolean;
+  onCategory: (c: string) => void;
+}) {
+  const [page, setPage] = useState(1);
+  const [pageSize, setPageSize] = useState(10);
 
-function columns(metric: RankMetric, total: number): ColumnsType<Row> {
+  useEffect(() => {
+    setPage(1);
+  }, [rows.length, metric, category]);
+
   const m = metricOf(metric);
-  return [
+  const rankByCategory = Boolean(category) || !multiCategory;
+
+  const columns: ColumnsType<RankedRow> = [
     {
-      title: <Tooltip title="Thứ hạng của sản phẩm so với các sản phẩm khác trong shop bạn">Hạng shop</Tooltip>,
+      title: (
+        <Tooltip
+          title={
+            rankByCategory
+              ? 'Thứ hạng trong mục sản phẩm này tại shop'
+              : 'Thứ hạng chung trong toàn shop'
+          }
+        >
+          {rankByCategory ? 'Hạng mục' : 'Hạng shop'}
+        </Tooltip>
+      ),
       key: 'rank',
-      width: 90,
+      width: 82,
       align: 'center',
-      render: (_, r) => <RankBadge rank={r.rank} active={(valueOf(r, metric) ?? 0) > 0} />,
+      render: (_, r) => {
+        const active = (valueOf(r, metric) ?? 0) > 0;
+        if (rankByCategory) {
+          return (
+            <RankBadge
+              rank={r.categoryRank}
+              active={active}
+              tooltip={multiCategory && r.rank !== r.categoryRank ? `Hạng chung toàn shop: #${r.rank}` : undefined}
+            />
+          );
+        }
+        return (
+          <RankBadge
+            rank={r.rank}
+            active={active}
+            tooltip={multiCategory ? `Hạng trong mục "${r.category}": #${r.categoryRank}` : undefined}
+          />
+        );
+      },
     },
     {
       title: 'Sản phẩm',
       key: 'title',
-      width: 320,
+      width: 280,
       render: (_, r) => {
         const title = cleanTitle(r.title);
         return (
-          <div className="flex min-w-0 items-center gap-3.5 py-1.5">
+          <div className="flex min-w-0 items-center gap-3 py-0.5">
             <span className="shrink-0">
-              <Thumb src={r.thumbnail} size={44} />
+              <Thumb src={r.thumbnail} size={40} />
             </span>
             <div className="min-w-0 flex-1">
               <Link
                 to={detailLink(r.product_id)}
-                className={`line-clamp-2 text-xs font-bold leading-snug text-stone-900 no-underline transition-colors hover:text-[#007700] ${FOCUS}`}
+                className={`line-clamp-1 text-xs font-bold text-stone-900 no-underline transition-colors hover:text-[#007700] ${FOCUS}`}
                 title={title}
               >
                 {title}
               </Link>
-              <div className="mt-1 flex flex-wrap items-center gap-1.5 text-[11px] text-stone-500 font-medium">
-                <span>{r.category}</span>
-                <span className="text-stone-300">·</span>
-                <ScoreTag score={r.score} />
-              </div>
+              <ScoreTag score={r.score} />
             </div>
           </div>
         );
       },
     },
+    ...(!category && multiCategory
+      ? [
+          {
+            title: 'Mục sản phẩm',
+            key: 'category',
+            width: 135,
+            render: (_: unknown, r: RankedRow) => (
+              <CategoryTag category={r.category} onClick={() => onCategory(r.category)} />
+            ),
+          },
+        ]
+      : []),
     {
       title: <Tooltip title={m.hint}>{m.column}</Tooltip>,
       key: 'metric',
-      width: 190,
+      width: 155,
       render: (_, r) => <MetricCell item={r} metric={m} total={total} />,
     },
     {
       title: (
-        <Tooltip title="Thứ hạng của sản phẩm này so với tất cả sản phẩm cùng ngành trên toàn sàn VietCraft (bao gồm cả shop đối thủ)">
+        <Tooltip title="Vị trí so với tất cả sản phẩm cùng mục trên toàn sàn VietCraft">
           Vị thế toàn sàn
         </Tooltip>
       ),
       key: 'market',
-      width: 170,
+      width: 165,
       render: (_, r) => (
-        <MarketRank rank={r.market[metric]} category={r.category} active={(valueOf(r, metric) ?? 0) > 0} />
+        <MarketRank
+          rank={r.market[metric]}
+          category={r.category}
+          active={(valueOf(r, metric) ?? 0) > 0}
+          metric={metric}
+          views={r.metrics.views}
+        />
       ),
     },
     {
-      title: 'Gợi ý tối ưu',
+      title: 'Gợi ý',
       key: 'insights',
       render: (_, r) => <InsightList item={r} />,
     },
     {
       title: 'Thao tác',
       key: 'actions',
-      width: 140,
+      width: 112,
       align: 'right',
       render: (_, r) => (
         <RankingRowActions id={r.product_id} title={cleanTitle(r.title)} field={r.insights.find(i => i.field)?.field} />
       ),
     },
   ];
-}
 
-export function RankingTable({
-  data,
-  rows,
-  metric,
-  category,
-  onCategory,
-}: {
-  data: ListingRanking;
-  rows: Row[];
-  metric: RankMetric;
-  category: string;
-  onCategory: (c: string) => void;
-}) {
-  const m = metricOf(metric);
-  const total = data.items.reduce((s, r) => s + (valueOf(r, metric) ?? 0), 0);
   return (
-    <section className="overflow-hidden rounded-xl border border-stone-200/90 bg-white shadow-2xs">
-      <div className="flex flex-wrap items-center justify-between gap-3 border-b border-stone-100 px-4 py-3">
-        <div className="flex flex-wrap items-center gap-3">
-          <div className="flex items-center gap-2">
-            <h2 className="m-0 text-xs font-bold text-stone-900">
-              Xếp hạng theo {m.label.toLowerCase()}
-            </h2>
-            <span className="rounded-full bg-stone-100 px-2 py-0.5 text-[11px] font-semibold tabular-nums text-stone-600">
-              {rows.length} sản phẩm
-            </span>
-          </div>
-          <Select
-            value={category}
-            onChange={onCategory}
-            aria-label="Lọc theo loại sản phẩm"
-            className="w-full sm:w-52"
-            options={[
-              { value: '', label: 'Tất cả loại sản phẩm' },
-              ...data.categories.map(c => ({ value: c.name, label: `${c.name} (${c.n_mine})` })),
-            ]}
-          />
-        </div>
-        <div className="text-xs text-stone-400">
-          Tính trong {data.window_days} ngày gần nhất
-        </div>
-      </div>
-      <Table<Row>
-        rowKey="product_id"
-        size="middle"
-        tableLayout="fixed"
-        columns={columns(metric, total)}
-        dataSource={rows}
-        scroll={{ x: 1180 }}
-        pagination={{
-          pageSize: 10,
-          hideOnSinglePage: false,
-          showSizeChanger: true,
-          pageSizeOptions: ['10', '20', '50'],
-          showTotal: (t, range) => (
-            <span className="text-xs text-stone-500 font-medium">
-              Hiển thị {range[0]}–{range[1]} trên tổng số {t} sản phẩm
-            </span>
-          ),
-          className: '!px-4 !py-3 !m-0 border-t border-stone-100 flex items-center justify-between',
-        }}
-        locale={{ emptyText: 'Không có sản phẩm nào trong tiêu chí này.' }}
-      />
-    </section>
+    <Table<RankedRow>
+      rowKey="product_id"
+      size="small"
+      tableLayout="fixed"
+      columns={columns}
+      dataSource={rows}
+      scroll={{ x: 1060 }}
+      pagination={{
+        current: page,
+        pageSize,
+        onChange: (p, ps) => {
+          setPage(p);
+          setPageSize(ps);
+        },
+        hideOnSinglePage: true,
+        showSizeChanger: true,
+        pageSizeOptions: ['10', '20', '50'],
+        showTotal: (t, range) => (
+          <span className="text-xs text-stone-500">
+            {range[0]}–{range[1]} / {t} sản phẩm
+          </span>
+        ),
+        className: '!px-4 !py-3 !m-0 border-t border-stone-100 flex items-center justify-between',
+      }}
+      locale={{ emptyText: 'Không có sản phẩm nào khớp bộ lọc.' }}
+    />
   );
 }

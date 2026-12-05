@@ -21,14 +21,14 @@ const HINT: Record<Tier, string> = {
   good: 'từ 80 điểm',
   needs_improvement: 'từ 50 đến 79 điểm',
   poor: 'dưới 50 điểm',
-  blocked: 'có lỗi phải sửa ngay',
+  blocked: 'hết hàng, giá dưới giá vốn…',
 };
 
 const CRITERIA: [string, string][] = [
   ['Ảnh', 'số ảnh đạt so với tin cùng loại'],
   ['Mô tả', 'đủ dài, có kích thước và chất liệu, không chép lại tên'],
-  ['Từ khoá và tag', 'số tag đã duyệt so với tin cùng loại'],
-  ['Đánh giá', 'tỉ lệ đánh giá tốt của khách, chưa có đánh giá thì chưa tính'],
+  ['Từ khoá và tag', 'độ phủ từ khoá cơ hội & nhu cầu tìm kiếm trên sàn'],
+  ['Đánh giá', 'tỉ lệ đánh giá tốt của khách, chưa có đánh giá thì tạm tính bằng tỉ lệ chung của sàn'],
   ['Giá', 'so với sản phẩm cùng loại'],
 ];
 
@@ -38,8 +38,8 @@ const SCORE_HELP = (
     <ul className="m-0 list-disc space-y-0.5 pl-4">
       {CRITERIA.map(([name, rule]) => <li key={name}><b>{name}</b>: {rule}</li>)}
     </ul>
-    <p className="m-0">Chưa điền một tiêu chí thì được 0 điểm. Chưa có đánh giá, không áp dụng hoặc chưa đánh giá được thì không tính: điểm quy về thang 100 trên các tiêu chí còn lại, hiện "Đánh giá x/5 tiêu chí".</p>
-    <p className="m-0">Tốt từ 80 điểm · Cần cải thiện 50–79 · Kém dưới 50. Bị chặn bán là lỗi phải sửa ngay, được đếm riêng.</p>
+    <p className="m-0">Chưa điền một tiêu chí thì được 0 điểm. Chưa có đánh giá thì tạm tính bằng tỉ lệ đánh giá tốt chung của sàn. Không áp dụng hoặc chưa đánh giá được thì không tính: điểm quy về thang 100 trên các tiêu chí còn lại, hiện "Chấm x/5 tiêu chí".</p>
+    <p className="m-0">Tốt từ 80 điểm · Cần cải thiện 50–79 · Kém dưới 50. Lỗi cần sửa ngay (hết hàng, giá dưới giá vốn, tên có thông tin liên hệ…) được đếm riêng. Hệ thống chỉ báo lỗi, không tự ẩn sản phẩm.</p>
     <p className="m-0 text-stone-500">{SCORE_MEANING}</p>
   </div>
 );
@@ -47,7 +47,7 @@ const SCORE_HELP = (
 function headline(rated: number, good: number): string {
   if (rated === 0) return 'Chưa chấm được sản phẩm nào';
   if (good === rated) return `Cả ${rated} sản phẩm đều Tốt`;
-  return `${rated - good}/${rated} sản phẩm chưa đạt mức Tốt`;
+  return `${rated - good} sản phẩm cần sửa thêm để đạt mức Tốt`;
 }
 
 export function ShopOverview({
@@ -79,7 +79,10 @@ export function ShopOverview({
             <InfoTip text={SCORE_HELP} label="Cách tính độ hoàn thiện trang sản phẩm" wide />
           </h2>
           <p className="m-0 mt-1 text-sm text-stone-600">
-            Độ hoàn thiện trung bình của các trang sản phẩm trong shop <b className="tabular-nums text-stone-900">{scoreText(avg)}/100</b>.
+            Độ hoàn thiện trung bình của các trang sản phẩm trong shop <b className="tabular-nums text-stone-900">{scoreText(avg)}/100</b> · Tốt từ 80 điểm.
+          </p>
+          <p className="m-0 mt-1 text-xs text-stone-500">
+            Điểm gồm 5 tiêu chí: Ảnh · Mô tả · Từ khoá · Đánh giá của khách · Giá. Điểm tự tính lại khi bạn lưu sản phẩm và mỗi đêm lúc 0 giờ.
           </p>
         </div>
 

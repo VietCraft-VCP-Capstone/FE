@@ -328,9 +328,7 @@ function DanhSachTheoDoi({ data, onRemove }: { data: CompetitorTracking; onRemov
           <tr key={t.shop_id}>
             <td>
               <Link to={`/seller/competitors/${t.shop_id}`} className="font-semibold text-stone-900 no-underline hover:text-[#007700]">{t.shop_name || 'Chưa có tên'}</Link>
-              <span className="block text-xs text-stone-500">
-                {t.category_name || 'Chưa rõ danh mục'} · {count(t.listings_total)} sản phẩm{t.last_new_listing_at ? ` · mới nhất ${ngayNgan(t.last_new_listing_at)}` : ''}
-              </span>
+              {t.last_new_listing_at && <span className="block text-xs text-stone-500">Đăng mới nhất {ngayNgan(t.last_new_listing_at)}</span>}
             </td>
             <td className="text-right text-base font-bold tabular-nums text-stone-900">{count(moi.length)}</td>
             <td className="text-right">{cao ? <Chip tone="bad">{count(cao)}</Chip> : <span className="tabular-nums text-stone-400">0</span>}</td>

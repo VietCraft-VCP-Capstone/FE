@@ -18,10 +18,10 @@ const ABOUT = (
   <>
     <strong>{SCORE_MEANING}</strong>
     <ul className="m-0 mt-1.5 list-disc space-y-1 pl-4">
-      <li>Mỗi sản phẩm được chấm 5 tiêu chí, mỗi tiêu chí tối đa 20 điểm: ảnh, mô tả, từ khoá và tag, đánh giá, giá.</li>
-      <li>Chưa điền một tiêu chí thì tiêu chí đó được 0 điểm. Tiêu chí chưa có dữ liệu để chấm (chưa có đánh giá, không áp dụng, chưa đánh giá được) không được tính; điểm quy về thang 100 trên các tiêu chí còn lại, và dòng dưới điểm hiện số tiêu chí đã chấm.</li>
+      <li>Mỗi sản phẩm được chấm 5 tiêu chí theo trọng số riêng (tổng 100 điểm): ảnh, mô tả, từ khoá và tag, đánh giá, giá.</li>
+      <li>Chưa điền một tiêu chí thì tiêu chí đó được 0 điểm. Chưa có đánh giá thì mục Đánh giá tạm tính bằng tỉ lệ đánh giá tốt chung của sàn. Tiêu chí không áp dụng hoặc chưa đánh giá được thì không tính; điểm quy về thang 100 trên các tiêu chí còn lại, và dòng dưới điểm hiện số tiêu chí đã chấm.</li>
       <li>Xếp loại: Tốt từ 80 điểm; Cần cải thiện từ 50 đến 79; Kém dưới 50.</li>
-      <li>Bị chặn bán: sản phẩm có lỗi phải sửa ngay, ví dụ tên có chữ thừa hoặc thông tin liên hệ, chất liệu không khớp, bị từ chối kiểm duyệt, chưa có ảnh, giá bán không cao hơn giá vốn, hoặc không có biến thể còn hàng. Số này đếm riêng, không phụ thuộc điểm.</li>
+      <li>Lỗi cần sửa ngay: ví dụ tên có chữ thừa hoặc thông tin liên hệ, chất liệu không khớp, bị từ chối kiểm duyệt, chưa có ảnh, giá bán không cao hơn giá vốn, hoặc không có biến thể còn hàng. Hệ thống chỉ báo lỗi, không tự ẩn sản phẩm. Số này đếm riêng, không phụ thuộc điểm.</li>
       <li>Cột Việc nên làm trước hiện việc nên làm đầu tiên; bấm tên sản phẩm để xem chi tiết.</li>
       <li>Điểm được tính lại mỗi 24 giờ và khi bạn lưu thay đổi sản phẩm.</li>
       <li>Tab Xếp hạng bán hàng trong shop: sản phẩm nào trong shop bạn bán chạy, được xem, được thích nhiều.</li>
@@ -65,19 +65,23 @@ export function ListingsPage() {
   const filter: TierFilter = (TIERS as readonly string[]).includes(raw) ? (raw as TierFilter) : '';
   const issueParam = params.get('van_de') ?? '';
 
-  const setParam = (key: string, value: string) => {
+  const patchParams = (patch: Record<string, string>) => {
     const next = new URLSearchParams(params);
-    if (value) next.set(key, value);
-    else next.delete(key);
+    for (const [key, value] of Object.entries(patch)) {
+      if (value) next.set(key, value);
+      else next.delete(key);
+    }
     setParams(next, { replace: true });
   };
+
+  const setParam = (key: string, value: string) => patchParams({ [key]: value });
 
   return (
     <HealthTheme>
       <InsightPage
         title="Tối ưu sản phẩm"
         info={ABOUT}
-        question={view === 'ranking' ? 'Xếp hạng bán hàng giữa các sản phẩm trong shop bạn và gợi ý để có thêm khách. Cột Hạng toàn sàn chỉ cho biết vị trí so với sản phẩm cùng danh mục của mọi shop.' : 'Trang sản phẩm nào còn thiếu ảnh rõ, từ khoá khách hay tìm hoặc mô tả, và nên sửa gì trước. Muốn biết sản phẩm nào bán chạy, xem tab Xếp hạng bán hàng trong shop.'}
+        question={view === 'ranking' ? 'Xếp hạng theo mục sản phẩm trong shop và vị thế so với toàn sàn.' : 'Trang sản phẩm nào còn thiếu ảnh rõ, từ khoá khách hay tìm hoặc mô tả, và nên sửa gì trước. Cách cộng điểm học từ dữ liệu mua hàng (Tiki và bộ mô phỏng); AI còn xem ảnh để bắt ảnh trùng, ảnh có vẻ không đúng sản phẩm, và đoán chất liệu từ mô tả.'}
       >
         <Tabs
           activeKey={view}
@@ -88,7 +92,7 @@ export function ListingsPage() {
               label: (
                 <span className="flex items-center gap-1.5 font-semibold text-xs py-0.5">
                   <Sparkles size={13} className="text-[#007700]" />
-                  <span>Độ hoàn thiện trang sản phẩm</span>
+                  <span>Độ hoàn thiện trang sản phẩm (Health Score)</span>
                 </span>
               ),
             },
@@ -105,7 +109,7 @@ export function ListingsPage() {
           className="!-mb-1"
         />
         {view === 'ranking' ? (
-          <RankingView params={params} setParam={setParam} />
+          <RankingView params={params} setParam={setParam} patchParams={patchParams} />
         ) : (
           <InsightBlock state={health.state} onRetry={health.reload}>
             {data => {

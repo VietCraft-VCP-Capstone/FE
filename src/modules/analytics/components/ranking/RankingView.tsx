@@ -1,46 +1,151 @@
-import { Trophy, ArrowRight } from 'lucide-react';
+import { useState } from 'react';
+import { Button, Card, Input, Segmented, Select } from 'antd';
+import { ArrowRight, Search } from 'lucide-react';
 import { Link } from 'react-router-dom';
+import { cleanTitle } from '../../format';
+import { count } from '../../../../shared/utils/format';
 import { useInsight } from '../../hooks/useInsight';
 import type { ListingRanking, RankMetric } from '../../rankingTypes';
 import { InsightBlock } from '../InsightBlock';
-import { RankingHighlights } from './RankingHighlights';
 import { RankingTable } from './RankingTable';
-import { metricOf, ranked } from './rankingMetrics';
+import {
+  MARKET_FILTERS,
+  METRICS,
+  matchesMarketFilter,
+  metricOf,
+  rankItems,
+  valueOf,
+  type MarketPositionFilter,
+} from './rankingMetrics';
 
-export function RankingView({ params, setParam }: { params: URLSearchParams; setParam: (key: string, value: string) => void }) {
+const VALID_POS = new Set<MarketPositionFilter>(['top', 'mid', 'low', 'unranked']);
+
+export function RankingView({
+  params,
+  setParam,
+  patchParams,
+}: {
+  params: URLSearchParams;
+  setParam: (key: string, value: string) => void;
+  patchParams?: (patch: Record<string, string>) => void;
+}) {
   const metric = metricOf(params.get('metric') || '').key;
-  const category = params.get('cat') || '';
+  const rawCategory = params.get('cat') || '';
+  const rawPos = (params.get('pos') || '') as MarketPositionFilter;
+  const pos: MarketPositionFilter = VALID_POS.has(rawPos) ? rawPos : '';
+  const [search, setSearch] = useState('');
   const ranking = useInsight<ListingRanking>('/listings/ranking');
+
   const setMetric = (m: RankMetric) => setParam('metric', m === 'units' ? '' : m);
+  const updateMany = (patch: Record<string, string>) => {
+    if (patchParams) {
+      patchParams(patch);
+      return;
+    }
+    Object.entries(patch).forEach(([k, v]) => setParam(k, v));
+  };
 
   return (
     <InsightBlock state={ranking.state} onRetry={ranking.reload}>
       {data => {
-        const items = data.items.filter(i => !category || i.category === category);
-        const rows = ranked(items, metric).map((item, i) => ({ ...item, rank: i + 1 }));
+        const category = data.categories.some(c => c.name === rawCategory) ? rawCategory : '';
+        const multiCategory = data.categories.length > 1;
+        const rankedAll = rankItems(data.items, metric);
+        const categoryItems = category ? rankedAll.filter(i => i.category === category) : rankedAll;
+        const total = data.items.reduce((s, r) => s + (valueOf(r, metric) ?? 0), 0);
+
+        const posCount = (key: MarketPositionFilter) =>
+          key === ''
+            ? categoryItems.length
+            : categoryItems.filter(i => matchesMarketFilter(i.market[metric], (valueOf(i, metric) ?? 0) > 0, key)).length;
+
+        const q = search.trim().toLowerCase();
+        const rows = categoryItems.filter(
+          i =>
+            matchesMarketFilter(i.market[metric], (valueOf(i, metric) ?? 0) > 0, pos) &&
+            (!q || cleanTitle(i.title).toLowerCase().includes(q)),
+        );
+
+        const hasActiveFilters = Boolean(category || pos || q);
+        const resetFilters = () => {
+          setSearch('');
+          updateMany({ cat: '', pos: '' });
+        };
+
         return (
-          <div className="space-y-4 animate-cascade">
-            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 pb-1 border-b border-stone-100">
-              <div>
-                <div className="flex items-center gap-2">
-                  <Trophy size={16} className="text-[#007700]" />
-                  <h2 className="text-sm font-bold text-stone-900 m-0">Xếp hạng sản phẩm trong gian hàng</h2>
+          <Card
+            styles={{ body: { padding: 0 } }}
+            className="!rounded-xl !border-stone-200/90 shadow-2xs overflow-hidden"
+          >
+            <div className="space-y-3 border-b border-stone-100 p-4">
+              <div className="flex flex-wrap items-center justify-between gap-3">
+                <Segmented<RankMetric>
+                  value={metric}
+                  onChange={setMetric}
+                  options={METRICS.map(m => ({ label: m.label, value: m.key }))}
+                />
+                <div className="flex items-center gap-3 text-xs text-stone-400">
+                  <span>{data.window_days} ngày gần nhất</span>
+                  <Link
+                    to="/seller/insights/competitors"
+                    className="inline-flex items-center gap-1 font-semibold text-[#007700] hover:underline"
+                  >
+                    So sánh đối thủ <ArrowRight size={12} />
+                  </Link>
                 </div>
-                <p className="text-xs text-stone-500 m-0 mt-0.5">
-                  Đánh giá các mặt hàng chủ lực trong shop bạn và đối chiếu thứ hạng với toàn bộ sản phẩm cùng ngành trên toàn sàn.
-                </p>
               </div>
-              <Link
-                to="/seller/insights/competitors"
-                className="inline-flex items-center gap-1 text-xs font-semibold text-[#007700] hover:underline shrink-0"
-              >
-                So sánh đối đầu từng đối thủ <ArrowRight size={12} />
-              </Link>
+
+              <div className="flex flex-wrap items-center gap-2">
+                <Select
+                  showSearch
+                  optionFilterProp="label"
+                  value={category}
+                  onChange={v => setParam('cat', v)}
+                  aria-label="Lọc theo mục sản phẩm"
+                  className="w-56"
+                  options={[
+                    { value: '', label: `Tất cả mục (${data.items.length})` },
+                    ...data.categories.map(c => ({
+                      value: c.name,
+                      label: `${c.name} (${c.n_mine}/${count(c.n_market)} sàn)`,
+                    })),
+                  ]}
+                />
+                <Select
+                  value={pos}
+                  onChange={v => setParam('pos', v)}
+                  aria-label="Lọc theo vị thế toàn sàn"
+                  className="w-48"
+                  options={MARKET_FILTERS.map(f => ({
+                    value: f.key,
+                    label: `${f.label} (${posCount(f.key)})`,
+                  }))}
+                />
+                <Input
+                  prefix={<Search size={13} className="text-stone-400" />}
+                  placeholder="Tìm sản phẩm..."
+                  allowClear
+                  value={search}
+                  onChange={e => setSearch(e.target.value)}
+                  className="!w-52"
+                />
+                {hasActiveFilters && (
+                  <Button type="link" size="small" onClick={resetFilters}>
+                    Xoá lọc
+                  </Button>
+                )}
+              </div>
             </div>
 
-            <RankingHighlights items={items} active={metric} onPick={setMetric} />
-            <RankingTable data={data} rows={rows} metric={metric} category={category} onCategory={c => setParam('cat', c)} />
-          </div>
+            <RankingTable
+              rows={rows}
+              total={total}
+              metric={metric}
+              category={category}
+              multiCategory={multiCategory}
+              onCategory={c => setParam('cat', c)}
+            />
+          </Card>
         );
       }}
     </InsightBlock>

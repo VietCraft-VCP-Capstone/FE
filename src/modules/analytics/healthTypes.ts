@@ -1,4 +1,4 @@
-import type { HealthAxis, HealthStatus, HealthTodo } from './types';
+import type { HealthAxis, HealthStatus, HealthTodo, OpportunityKeywordItem } from './types';
 
 export type HealthAxes = Partial<Record<HealthAxis, number | null>>;
 
@@ -90,6 +90,7 @@ export interface AiFinding {
   model: string;
   title: string;
   finding: string;
+  short?: string;
   status: 'pass' | 'warn' | 'info' | 'na';
   confidence: number | null;
   trained_on: string;
@@ -108,6 +109,8 @@ export interface ImageAi {
 
 export interface ImageEvidence {
   url: string;
+  duplicate?: boolean;
+  issues?: string[];
   ai?: ImageAi;
 }
 
@@ -135,6 +138,7 @@ export interface ListingHealth {
   status: HealthStatus | null;
   model_version: string;
   computed_at: string;
+  stale?: boolean;
   axes: Record<HealthFactorKey, number | null>;
   axes_missing: string[];
   todos: HealthItem[];
@@ -147,8 +151,19 @@ export interface ListingHealth {
   change?: ScoreChange | null;
   feedback?: HealthFeedback[];
   confidence?: { level: 'Cao' | 'Vừa' | 'Thấp'; factors: string; peers: number } | null;
+  search?: { category: string | null } | null;
   content_snapshot?: ContentSnapshot | null;
+  tag_opportunities?: ListingTagOpportunity[];
   versions?: { score: string; siglip: string | null; relevance: string; benchmark: string | null };
+}
+
+export interface ListingTagOpportunity extends Omit<OpportunityKeywordItem, 'action'> {
+  onsite_searches?: number;
+  already_tagged?: boolean;
+  is_pending?: boolean;
+  matched_by?: string | null;
+  covered?: boolean;
+  action?: { type: 'attach_tag' | 'already_tagged' | 'copy_tag'; label: string; priority: 'high' | 'normal' };
 }
 
 export type FactorState = 'scored' | 'seller_missing' | 'not_applicable' | 'technical_failure';
