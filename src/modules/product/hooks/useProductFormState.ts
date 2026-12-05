@@ -32,7 +32,7 @@ const EMPTY_FORM: ProductFormData = {
   description: '',
   thumbnail: '',
   images: [],
-  colors: [{ name: 'Gỗ sồi tự nhiên', hex: '#5C4033' }],
+  colors: [],
   sizes: [],
 };
 
@@ -88,10 +88,7 @@ function newProductForm(): ProductFormData {
     description: '',
     thumbnail: '',
     images: [],
-    colors: [
-      { name: 'Đen', hex: '#1C1C1C' },
-      { name: 'Trắng', hex: '#FFFFFF' }
-    ],
+    colors: [],
     sizes: [],
   };
 }

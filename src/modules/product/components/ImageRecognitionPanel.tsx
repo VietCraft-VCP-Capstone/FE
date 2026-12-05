@@ -4,10 +4,6 @@ import { analyticsApi, type ImageRecognitionResult } from '../../analytics/servi
 import { getApiErrorMessage } from '../../../infrastructure/api/client';
 import type { CatalogOption, ProductColorVariant } from '../types/product';
 
-/** Màu mặc định của form "Thêm sản phẩm" — còn y nguyên nghĩa là seller chưa chỉnh, AI được thay. */
-const DEFAULT_COLOR_NAMES = ['đen', 'trắng'];
-const isDefaultColors = (cs: ProductColorVariant[]) =>
-  cs.length === 0 || (cs.length === DEFAULT_COLOR_NAMES.length && cs.every((c, i) => c.name.trim().toLowerCase() === DEFAULT_COLOR_NAMES[i]));
 const toVariants = (cs: { name: string; hex: string }[]): ProductColorVariant[] =>
   cs.map(c => ({ name: c.name, hex: c.hex || '#9CA3AF' }));
 
@@ -65,7 +61,7 @@ export function ImageRecognitionPanel({ imageUrls, colors, title, categoryId, ca
   const replaceable = () => ({
     title: !title.trim() || title === lastAuto.current.title,
     category: !categoryId || categoryId === lastAuto.current.categoryId,
-    colors: isDefaultColors(colors) || colorKey(colors) === lastAuto.current.colors,
+    colors: colors.length === 0 || colorKey(colors) === lastAuto.current.colors,
   });
 
   const findCategory = (name?: string | null) =>

@@ -1,6 +1,5 @@
 import { useState, useEffect, useCallback, useRef } from 'react';
 import { DistributionRuler } from '../../analytics/components/charts/MiniViz';
-import { ShoppingBag } from 'lucide-react';
 import { analyticsApi, SmartProductSuggestionResult } from '../../analytics/services/analyticsApi';
 import { netFromGross } from '../../../shared/utils/commission';
 
@@ -86,7 +85,9 @@ export function SmartProductAiModal({
   const unitCost = isPod ? blankCost : Number(costInput) || 0;
   // Giá vốn của lần gợi ý gần nhất: gõ giá vốn mới thì phải bấm "Gợi ý giá" mới hiện giá, không hiện số cũ
   const [pricedCost, setPricedCost] = useState<number | null>(null);
-  const needsCost = !isPod && (unitCost <= 0 || unitCost !== pricedCost);
+  // Không nhập giá vốn vẫn gợi ý theo thị trường
+  const needsCost = !isPod && unitCost !== pricedCost;
+  const costBased = data?.pricing_insight?.cost_analysis?.verdict === 'loss';
   // Hộp xác nhận khi "Áp dụng tất cả" sẽ thay tên/mô tả seller đã viết
   const [overwriteAsk, setOverwriteAsk] = useState(false);
 
@@ -102,7 +103,7 @@ export function SmartProductAiModal({
 
   /** Đổi giá vốn: chỉ tính lại giá, giữ nguyên tên, mô tả, thẻ seller đang chọn. */
   const refreshPrice = useCallback(async () => {
-    if (!data || unitCost <= 0) return;
+    if (!data) return;
     priceRef.current?.abort();
     const controller = new AbortController();
     priceRef.current = controller;
@@ -342,8 +343,8 @@ export function SmartProductAiModal({
         ? 'rounded-2xl border-2 border-emerald-500/40 shadow-sm w-full animate-fade-in'
         : 'rounded-3xl max-w-3xl w-full shadow-2xl border border-stone-200 max-h-[92vh] my-auto'
     }`}>
-      {/* Header với Gradient nổi bật */}
-      <div className="bg-gradient-to-r from-emerald-800 via-emerald-700 to-teal-800 p-4 sm:p-5 text-white relative">
+      {/* Header */}
+      <div className="bg-emerald-800 p-4 sm:p-5 text-white relative">
         <div className="flex items-center justify-between">
           <div>
             <div className="flex items-center gap-2">
@@ -352,7 +353,7 @@ export function SmartProductAiModal({
               </h3>
             </div>
             <p className="text-[11px] text-emerald-100 font-medium mt-0.5">
-              Tên sản phẩm, giá bán, thẻ tag và mô tả
+              Tên sản phẩm, giá bán, thẻ tìm kiếm và mô tả
             </p>
           </div>
 
@@ -476,7 +477,7 @@ export function SmartProductAiModal({
                   {data.input_analysis.issues?.length > 0 && (
                     <ul className="space-y-0.5">
                       {data.input_analysis.issues.map((it, i) => (
-                        <li key={i} className="text-[10.5px] text-amber-800 leading-snug">⚠ {it}</li>
+                        <li key={i} className="text-[10.5px] text-amber-800 leading-snug">{it}</li>
                       ))}
                     </ul>
                   )}
@@ -595,19 +596,19 @@ export function SmartProductAiModal({
                         inputMode="numeric"
                         value={costInput ? Number(costInput).toLocaleString('vi-VN') : ''}
                         aria-label="Giá vốn"
-                        placeholder="Giá vốn / sản phẩm (đ), bắt buộc để gợi ý giá"
+                        placeholder="Giá vốn / sản phẩm (đ), không bắt buộc"
                         onChange={e => {
                           const digits = e.target.value.replace(/\D/g, '').slice(0, 12);
                           setCostInput(digits);
                           onCostChange?.(digits);
                         }}
-                        onKeyDown={e => { if (e.key === 'Enter' && unitCost > 0) refreshPrice(); }}
+                        onKeyDown={e => { if (e.key === 'Enter') refreshPrice(); }}
                         className="flex-1 px-3 py-2 rounded-xl border border-stone-200 text-xs focus:outline-none focus:border-emerald-400"
                       />
                       <button
                         type="button"
                         onClick={() => refreshPrice()}
-                        disabled={unitCost <= 0 || loading || pricing}
+                        disabled={loading || pricing}
                         className="px-3.5 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed"
                       >
                         {pricing ? 'Đang tính...' : needsCost ? 'Gợi ý giá' : 'Cập nhật'}
@@ -629,10 +630,10 @@ export function SmartProductAiModal({
                     <>
                       <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
                         {/* Thẻ Giá Đề Xuất */}
-                        <div className="p-3.5 bg-gradient-to-br from-emerald-50 to-teal-50 border border-emerald-200 rounded-2xl space-y-2 flex flex-col justify-between">
+                        <div className="p-3.5 bg-emerald-50 border border-emerald-200 rounded-2xl space-y-2 flex flex-col justify-between">
                           <div className="space-y-1">
                             <span className="text-[10px] uppercase font-black text-emerald-800 tracking-wider">
-                              {priceChoice === 'rec' ? 'Giá gợi ý' : 'Giá bạn chọn'}
+                              {priceChoice !== 'rec' ? 'Giá bạn chọn' : costBased ? 'Giá theo giá vốn' : 'Giá gợi ý'}
                             </span>
                             <div className="text-xl font-black text-emerald-700">
                               {effectivePrice.toLocaleString('vi-VN')}đ
@@ -645,7 +646,7 @@ export function SmartProductAiModal({
                               disabled={effectivePrice <= 0}
                               className="w-full py-1.5 px-2 bg-emerald-600 hover:bg-emerald-700 text-white rounded-xl text-[11px] font-bold shadow-xs transition flex items-center justify-center cursor-pointer active:scale-95 disabled:opacity-50"
                             >
-                              <span>{appliedField === 'price' ? 'Đã áp dụng' : 'Áp dụng giá này'}</span>
+                              <span>{appliedField === 'price' ? 'Đã áp dụng' : costBased && priceChoice === 'rec' ? 'Áp dụng giá theo giá vốn' : 'Áp dụng giá này'}</span>
                             </button>
                           )}
                         </div>
@@ -653,11 +654,16 @@ export function SmartProductAiModal({
                         {/* Thẻ Khoảng Giá Thị Trường */}
                         <div className="p-3.5 bg-stone-50 border border-stone-200 rounded-2xl space-y-1">
                           <span className="text-[10px] uppercase font-black text-stone-500 tracking-wider">
-                            Giá phổ biến
+                            {['comparables', 'internal_similar', 'category_market'].includes(data.pricing_insight.method || '')
+                              ? 'Đa số đang bán'
+                              : 'Khoảng giá theo giá vốn'}
                           </span>
                           <div className="text-sm font-black text-stone-800">
                             {data.pricing_insight.price_range.low.toLocaleString('vi-VN')}đ — {data.pricing_insight.price_range.high.toLocaleString('vi-VN')}đ
                           </div>
+                          {['comparables', 'internal_similar', 'category_market'].includes(data.pricing_insight.method || '') && (
+                            <p className="text-[10px] text-stone-500">Mức giữa: {data.pricing_insight.price_range.median.toLocaleString('vi-VN')}đ</p>
+                          )}
                         </div>
 
                         {/* Thẻ Lợi Nhuận Markup (POD) / Số tiền bạn nhận sau phí sàn (hàng thường) */}
@@ -691,6 +697,19 @@ export function SmartProductAiModal({
                         )}
                       </div>
 
+                      {/* Đối chiếu giá vốn với thị trường */}
+                      {(() => {
+                        const ca = !isPod ? data.pricing_insight.cost_analysis : null;
+                        if (!ca || ca.verdict === 'no_market') return null;
+                        const bad = ca.verdict === 'loss' || ca.verdict === 'uncompetitive';
+                        return (
+                          <div className={`p-3.5 rounded-2xl border space-y-1.5 ${bad ? 'bg-rose-50 border-rose-200' : ca.verdict === 'ok' ? 'bg-emerald-50/60 border-emerald-200' : 'bg-amber-50 border-amber-200'}`}>
+                            <span className="text-[10.5px] font-black text-stone-700 uppercase tracking-wider block">Theo giá vốn của bạn</span>
+                            <p className={`text-[11px] font-semibold ${bad ? 'text-rose-700' : 'text-stone-700'}`}>{ca.verdict_text}</p>
+                          </div>
+                        );
+                      })()}
+
                       {/* CHỌN MỨC GIÁ MONG MUỐN */}
                       {(() => {
                         const pi = data.pricing_insight;
@@ -700,10 +719,10 @@ export function SmartProductAiModal({
                           ca ? `Lãi ${ca.tiers[k].profit_vnd.toLocaleString('vi-VN')}đ (${Math.round(ca.tiers[k].margin_pct)}%)` : '';
                         const demandSub = pi.demand_signal?.direction === 'up' ? 'Đang được tìm nhiều' : pi.demand_signal?.direction === 'down' ? 'Đang ít người tìm' : '';
                         const options: { key: 'p25' | 'rec' | 'p50' | 'p75'; label: string; sub: string; value: number }[] = [
-                          { key: 'p25', label: 'Dễ bán', sub: profitSub('low'), value: pi.price_range.low },
-                          { key: 'rec', label: 'Gợi ý', sub: [demandSub, profitSub('rec')].filter(Boolean).join(' · '), value: pi.recommended_price },
-                          ...(median !== pi.recommended_price ? [{ key: 'p50' as const, label: 'Trung bình', sub: '', value: median }] : []),
-                          { key: 'p75', label: 'Cao cấp', sub: profitSub('high'), value: pi.price_range.high },
+                          { key: 'p25', label: 'Giá thấp', sub: profitSub('low'), value: pi.price_range.low },
+                          { key: 'rec', label: costBased ? 'Theo giá vốn' : 'Gợi ý', sub: [demandSub, profitSub('rec')].filter(Boolean).join(' · '), value: pi.recommended_price },
+                          ...(median !== pi.recommended_price ? [{ key: 'p50' as const, label: 'Giá giữa', sub: '', value: median }] : []),
+                          { key: 'p75', label: 'Giá cao', sub: profitSub('high'), value: pi.price_range.high },
                         ];
                         // Dữ liệu ít thì nhiều mốc trùng giá: chỉ hiện mức khác nhau, luôn giữ "Gợi ý".
                         const distinct = options.filter((o, i) => o.key === 'rec'
@@ -714,7 +733,7 @@ export function SmartProductAiModal({
                           ? 'Sau khi trừ phí sàn, giá này không đủ trả giá phôi, bạn sẽ bán lỗ.'
                           : shown > 0 && shown < pi.price_range.low
                             ? 'Rẻ hơn hầu hết sản phẩm tương tự.'
-                            : shown > (pi.price_range.premium || pi.price_range.high)
+                          : shown > pi.price_range.high
                               ? 'Đắt hơn hầu hết sản phẩm tương tự.'
                               : '';
                         return (
@@ -752,7 +771,7 @@ export function SmartProductAiModal({
                                 <span className="text-[9.5px] text-stone-500 block">đồng</span>
                               </div>
                             </div>
-                            {warn && <p className="text-[11px] font-semibold text-amber-700">⚠ {warn}</p>}
+                            {warn && <p className="text-[11px] font-semibold text-amber-700">{warn}</p>}
                             {(() => {
                               const pts = pi.price_points || [];
                               if (pts.length < 3 || shown <= 0) return null;
@@ -795,8 +814,7 @@ export function SmartProductAiModal({
                       {/* Sản phẩm tương tự đang bán */}
                         {data.pricing_insight.comparables && data.pricing_insight.comparables.length > 0 && (
                           <div className="p-3.5 bg-stone-50/80 border border-stone-200 rounded-2xl space-y-2">
-                            <span className="text-[10.5px] font-black text-stone-700 uppercase tracking-wider flex items-center gap-1.5">
-                              <ShoppingBag size={12} className="text-stone-500" />
+                            <span className="text-[10.5px] font-black text-stone-700 uppercase tracking-wider block">
                               {data.pricing_insight.method === 'category_market' ? 'Sản phẩm cùng danh mục dùng để tính giá' : 'Sản phẩm tương tự đang bán'}
                             </span>
 
@@ -807,7 +825,6 @@ export function SmartProductAiModal({
                                   className="flex items-center justify-between gap-3 p-2 bg-white rounded-xl border border-stone-200 text-xs shadow-2xs hover:border-emerald-200 transition"
                                 >
                                   <div className="flex items-center gap-2 min-w-0 flex-1">
-                                    <div className={`w-1.5 h-1.5 rounded-full shrink-0 ${item.sold ? 'bg-emerald-500' : 'bg-stone-300'}`} />
                                     <div className="min-w-0">
                                       {item.url && /^(https?:\/\/|\/(?!\/))/.test(item.url) ? (
                                         <a
@@ -817,19 +834,13 @@ export function SmartProductAiModal({
                                           title="Mở sản phẩm trong tab mới"
                                           className="font-semibold text-stone-800 truncate text-[11px] block hover:text-emerald-700 hover:underline"
                                         >
-                                          {item.title} ↗
+                                          {item.title}
                                         </a>
                                       ) : (
                                         <span className="font-semibold text-stone-800 truncate text-[11px] block">
                                           {item.title}
                                         </span>
                                       )}
-                                      <span className="text-[10px] text-stone-500 block">
-                                        {[
-                                          item.sold ? `Đã bán ${item.sold.toLocaleString('vi-VN')}` : 'Chưa có số liệu bán',
-                                          item.similarity != null ? `giống ${Math.round(item.similarity * 100)}%` : '',
-                                        ].filter(Boolean).join(' · ')}
-                                      </span>
                                     </div>
                                   </div>
                                   <div className="flex items-center gap-2 shrink-0">
@@ -878,7 +889,7 @@ export function SmartProductAiModal({
                         onClick={handleApplySingleDescription}
                         className="text-xs font-bold text-emerald-800 bg-emerald-50 hover:bg-emerald-100 border border-emerald-200 px-2.5 py-1 rounded-lg transition cursor-pointer"
                       >
-                        <span>{appliedField === 'desc' ? 'Đã áp dụng' : 'Áp dụng vào form'}</span>
+                        <span>{appliedField === 'desc' ? 'Đã áp dụng' : 'Dùng mô tả này'}</span>
                       </button>
                     )}
                   </div>
@@ -899,7 +910,7 @@ export function SmartProductAiModal({
               <div className="bg-white p-4.5 rounded-2xl border border-stone-200/80 shadow-xs space-y-3">
                 <div className="flex items-center justify-between">
                   <h4 className="text-xs font-black text-stone-900 uppercase tracking-wider">
-                    Thẻ tag
+                    Thẻ tìm kiếm
                   </h4>
                   <div className="flex items-center gap-2">
                   {selectedTags.length > 0 && (
@@ -918,7 +929,7 @@ export function SmartProductAiModal({
                       disabled={selectedTags.length === 0}
                       className="px-2.5 py-1 bg-emerald-50 hover:bg-emerald-100 text-emerald-800 border border-emerald-200 rounded-lg text-xs font-bold transition flex items-center gap-1 cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
                     >
-                      <span>{appliedField === 'tags' ? 'Đã thêm vào form' : `Thêm ${selectedTags.length} thẻ vào form`}</span>
+                      <span>{appliedField === 'tags' ? 'Đã thêm' : `Dùng ${selectedTags.length} thẻ đã chọn`}</span>
                     </button>
                   )}
                   </div>
@@ -942,7 +953,7 @@ export function SmartProductAiModal({
                             : 'bg-stone-50 text-stone-600 border-stone-200 hover:bg-stone-100 hover:border-stone-300'
                         }`}
                       >
-                        <span>{on ? '✓' : '+'} {tag}</span>
+                        <span>{tag}</span>
                       </button>
                     );
                   })}
@@ -989,9 +1000,9 @@ export function SmartProductAiModal({
             type="button"
             onClick={() => handleApplyAllChanges()}
             disabled={!data || loading}
-            className="px-5 py-2 bg-gradient-to-r from-emerald-600 to-teal-700 hover:from-emerald-700 hover:to-teal-800 text-white text-xs font-black rounded-xl shadow-md transition-all active:scale-95 disabled:opacity-50 cursor-pointer"
+            className="px-5 py-2 bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-black rounded-xl shadow-md transition-all active:scale-95 disabled:opacity-50 cursor-pointer"
           >
-            <span>Áp dụng tất cả vào form</span>
+            <span>Dùng tất cả gợi ý</span>
           </button>
         </div>
 
@@ -1000,7 +1011,6 @@ export function SmartProductAiModal({
             <div className="w-full max-w-md bg-white rounded-2xl shadow-2xl border border-stone-200 overflow-hidden">
               <div className="p-5 space-y-3">
                 <div className="flex items-start gap-3">
-                  <div className="w-10 h-10 shrink-0 rounded-full bg-amber-100 text-amber-700 flex items-center justify-center text-lg font-black">!</div>
                   <div className="space-y-1">
                     <h4 id="overwrite-title" className="text-sm font-black text-stone-900">Thay nội dung bạn đã viết?</h4>
                   </div>
@@ -1020,7 +1030,7 @@ export function SmartProductAiModal({
                   onClick={() => handleApplyAllChanges(true)}
                   className="px-4 py-2 text-xs font-black text-white bg-emerald-600 hover:bg-emerald-700 rounded-xl shadow-xs cursor-pointer"
                 >
-                  Thay bằng gợi ý AI
+                  Dùng gợi ý mới
                 </button>
               </div>
             </div>
