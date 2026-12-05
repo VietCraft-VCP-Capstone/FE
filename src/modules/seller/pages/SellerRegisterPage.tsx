@@ -39,32 +39,6 @@ function toDisplayDate(str: string): string {
     return str;
 }
 
-function formatConfidenceScore(score: number | undefined | null): string {
-    // Service OCR luôn trả confidence_score là số nguyên 0–100 (tỷ lệ tiêu chí đạt)
-    if (score === undefined || score === null || Number.isNaN(Number(score))) return '—';
-    return `${Math.round(Number(score))}%`;
-}
-
-/** Ô kết quả kiểm tra: true = đạt, false = cảnh báo, undefined = chưa kiểm tra (không mặc định là đạt). */
-function OcrCheckCell({ label, value, ok, bad }: { label: string; value: boolean | undefined; ok: string; bad: string }) {
-    const tone = value === true ? 'text-[#007700]' : value === false ? 'text-amber-600' : 'text-slate-400';
-    return (
-        <div className="p-2.5 rounded-xl bg-white border border-slate-200 space-y-1">
-            <span className="text-[10.5px] text-slate-500 block">{label}</span>
-            <span className={`font-bold block ${tone}`}>
-                {value === true ? ok : value === false ? bad : '— Chưa kiểm tra'}
-            </span>
-        </div>
-    );
-}
-
-/** Số CCCD đạt khi đúng định dạng VÀ không lệch năm sinh / giới tính mã hóa trong số. */
-function idCheckValue(v: CccdVerification | null): boolean | undefined {
-    const c = v?.checks;
-    if (!c || c.id_format_valid === undefined) return undefined;
-    return c.id_format_valid && c.id_matches_dob !== false && c.id_matches_gender !== false;
-}
-
 function toIsoDate(str: string): string {
     if (!str) return '';
     if (str.includes('-') && str.length === 10) return str;
@@ -287,7 +261,7 @@ export function SellerRegisterPage() {
     const [scanningOcr, setScanningOcr] = useState<'front' | 'back' | null>(null);
     const [checkingPortrait, setCheckingPortrait] = useState(false);
     const [frontVerification, setFrontVerification] = useState<CccdVerification | null>(null);
-    const [backVerification, setBackVerification] = useState<CccdVerification | null>(null);
+    const [scanFailed, setScanFailed] = useState({ front: false, back: false });
     const [ocrNotice, setOcrNotice] = useState<{ type: 'success' | 'error'; message: string } | null>(null);
 
     const [companyName, setCompanyName] = useState('');
@@ -1042,8 +1016,14 @@ export function SellerRegisterPage() {
     const triggerOcrScan = async (filename: string, side: 'front' | 'back') => {
         setScanningOcr(side);
         setOcrNotice(null);
+        setScanFailed(prev => ({ ...prev, [side]: false }));
         try {
             const res = await sellerKycService.scanCccd(filename, side);
+            const d = res?.ocr_data;
+            // Quét không được: ảnh bị chấm là không đạt, hoặc không đọc ra trường nào của mặt đó
+            const failed = !d || res.verification?.is_likely_authentic === false
+                || !(side === 'front' ? d.id_number || d.full_name : d.issue_date || d.issuing_authority);
+            setScanFailed(prev => ({ ...prev, [side]: failed }));
             if (res && res.ocr_data) {
                 if (side === 'front') {
                     setFrontVerification(res.verification);
@@ -1058,7 +1038,7 @@ export function SellerRegisterPage() {
                         setDateOfBirth(toDisplayDate(res.ocr_data.date_of_birth));
                     }
 
-                    if (!res.verification?.warnings?.length) {
+                    if (!failed) {
                         const filled = [
                             res.ocr_data.full_name && 'họ tên',
                             res.ocr_data.id_number && 'số CCCD',
@@ -1066,13 +1046,10 @@ export function SellerRegisterPage() {
                         ].filter(Boolean).join(', ');
                         setOcrNotice({
                             type: 'success',
-                            message: filled
-                                ? `Đã quét mặt trước CCCD (đạt ${formatConfidenceScore(res.verification?.confidence_score)} tiêu chí kiểm tra) và tự động điền ${filled}. Vui lòng đối chiếu lại với thẻ.`
-                                : `Đã quét mặt trước CCCD nhưng chưa đọc được trường nào. Vui lòng nhập tay.`
+                            message: `Đã quét mặt trước CCCD và tự động điền ${filled}. Vui lòng đối chiếu lại với thẻ.`
                         });
                     }
                 } else if (side === 'back') {
-                    setBackVerification(res.verification);
                     if (res.ocr_data.issue_date) {
                         setIdIssueDate(toDisplayDate(res.ocr_data.issue_date));
                     }
@@ -1080,16 +1057,17 @@ export function SellerRegisterPage() {
                         setIdIssuePlace(res.ocr_data.issuing_authority);
                     }
 
-                    if (!res.verification?.warnings?.length) {
+                    if (!failed) {
                         setOcrNotice({
                             type: 'success',
-                            message: `AI đã quét thành công mặt sau CCCD và tự động điền ngày cấp, nơi cấp.`
+                            message: `Đã quét mặt sau CCCD và tự động điền ngày cấp, nơi cấp.`
                         });
                     }
                 }
             }
         } catch (err: any) {
             console.error('OCR scan failed:', err);
+            setScanFailed(prev => ({ ...prev, [side]: true }));
             setOcrNotice({
                 type: 'error',
                 message: getApiErrorMessage(err, 'Không thể tự động đọc ảnh CCCD. Bạn vui lòng tự nhập các trường thông tin.')
@@ -1609,22 +1587,10 @@ export function SellerRegisterPage() {
                                                     </label>
                                                 </div>
 
-                                                {/* Verification badge */}
-                                                {frontVerification && (
-                                                    <div className={`px-2 py-1 rounded-md text-[11px] font-bold inline-flex items-center gap-1 ${frontVerification.is_likely_authentic
-                                                        ? 'bg-emerald-100 text-[#007700]'
-                                                        : 'bg-amber-100 text-amber-800'
-                                                        }`}>
-                                                        {frontVerification.is_likely_authentic ? (
-                                                            <>
-                                                                <CheckCircle2 size={12} /> Chất lượng ảnh đạt ({formatConfidenceScore(frontVerification.confidence_score)})
-                                                            </>
-                                                        ) : (
-                                                            <>
-                                                                <AlertTriangle size={12} /> Cần kiểm tra lại ({formatConfidenceScore(frontVerification.confidence_score)})
-                                                            </>
-                                                        )}
-                                                    </div>
+                                                {scanFailed.front && (
+                                                    <p role="alert" className="text-[11px] font-bold text-rose-700">
+                                                        Không quét được ảnh mặt trước. Hãy chụp rõ hơn, không lóa sáng rồi quét lại.
+                                                    </p>
                                                 )}
 
                                                 <div className="flex items-center justify-center gap-2 pt-1">
@@ -1634,8 +1600,14 @@ export function SellerRegisterPage() {
                                                         onClick={() => triggerOcrScan(frontIdFile.filename, 'front')}
                                                         className="text-[11px] font-bold text-[#007700] hover:underline inline-flex items-center gap-1 cursor-pointer disabled:opacity-50"
                                                     >
-                                                        <Sparkles size={11} /> {scanningOcr === 'front' ? 'Đang quét...' : 'Quét lại '}
+                                                        {scanningOcr === 'front' ? 'Đang quét...' : 'Quét lại '}
                                                     </button>
+                                                    {scanFailed.front && (
+                                                        <label className="text-[11px] font-bold text-[#007700] hover:underline cursor-pointer">
+                                                            Chọn ảnh khác
+                                                            <input type="file" accept="image/*" className="sr-only" onChange={(e) => handleFileUpload(e, 'front')} />
+                                                        </label>
+                                                    )}
                                                 </div>
                                             </div>
                                         ) : (
@@ -1671,22 +1643,10 @@ export function SellerRegisterPage() {
                                                     </label>
                                                 </div>
 
-                                                {/* Verification badge */}
-                                                {backVerification && (
-                                                    <div className={`px-2 py-1 rounded-md text-[11px] font-bold inline-flex items-center gap-1 ${backVerification.is_likely_authentic
-                                                        ? 'bg-emerald-100 text-[#007700]'
-                                                        : 'bg-amber-100 text-amber-800'
-                                                        }`}>
-                                                        {backVerification.is_likely_authentic ? (
-                                                            <>
-                                                                <CheckCircle2 size={12} /> Chất lượng ảnh đạt ({formatConfidenceScore(backVerification.confidence_score)})
-                                                            </>
-                                                        ) : (
-                                                            <>
-                                                                <AlertTriangle size={12} /> Cần kiểm tra lại ({formatConfidenceScore(backVerification.confidence_score)})
-                                                            </>
-                                                        )}
-                                                    </div>
+                                                {scanFailed.back && (
+                                                    <p role="alert" className="text-[11px] font-bold text-rose-700">
+                                                        Không quét được ảnh mặt sau. Hãy chụp rõ hơn, không lóa sáng rồi quét lại.
+                                                    </p>
                                                 )}
 
                                                 <div className="flex items-center justify-center gap-2 pt-1">
@@ -1696,8 +1656,14 @@ export function SellerRegisterPage() {
                                                         onClick={() => triggerOcrScan(backIdFile.filename, 'back')}
                                                         className="text-[11px] font-bold text-[#007700] hover:underline inline-flex items-center gap-1 cursor-pointer disabled:opacity-50"
                                                     >
-                                                        <Sparkles size={11} /> {scanningOcr === 'back' ? 'Đang quét...' : 'Quét lại '}
+                                                        {scanningOcr === 'back' ? 'Đang quét...' : 'Quét lại '}
                                                     </button>
+                                                    {scanFailed.back && (
+                                                        <label className="text-[11px] font-bold text-[#007700] hover:underline cursor-pointer">
+                                                            Chọn ảnh khác
+                                                            <input type="file" accept="image/*" className="sr-only" onChange={(e) => handleFileUpload(e, 'back')} />
+                                                        </label>
+                                                    )}
                                                 </div>
                                             </div>
                                         ) : (
@@ -1762,48 +1728,6 @@ export function SellerRegisterPage() {
                                                 <input type="file" accept="image/*,.pdf" className="hidden" onChange={(e) => handleFileUpload(e, 'license')} />
                                             </label>
                                         )}
-                                    </div>
-                                )}
-
-                                {/* AI Verification Details Card (Shows when at least one CCCD side is scanned) */}
-                                {(frontVerification || backVerification) && (
-                                    <div className="p-4 rounded-2xl border border-slate-200 bg-slate-50/70 space-y-3">
-                                        <div className="flex items-center justify-between">
-                                            <span className="text-xs font-extrabold text-slate-800 flex items-center gap-1.5">
-                                                <ShieldCheck size={15} className="text-[#007700]" /> Đánh giá chất lượng ảnh & bố cục (Hỗ trợ nhập liệu)
-                                            </span>
-                                        </div>
-
-                                        <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5 text-xs">
-                                            <OcrCheckCell
-                                                label="Chất lượng ảnh"
-                                                value={frontVerification?.checks?.image_quality_ok ?? backVerification?.checks?.image_quality_ok}
-                                                ok="✓ Rõ nét, đủ sáng"
-                                                bad="⚠ Mờ / tối / lóa"
-                                            />
-                                            <OcrCheckCell
-                                                label="Bố cục thẻ"
-                                                value={frontVerification?.checks?.layout_detected ?? backVerification?.checks?.layout_detected}
-                                                ok="✓ Đúng bố cục CCCD"
-                                                bad="⚠ Không giống CCCD"
-                                            />
-                                            <OcrCheckCell
-                                                label="Dấu hiệu chụp màn hình"
-                                                value={frontVerification?.checks?.no_screen_capture ?? backVerification?.checks?.no_screen_capture}
-                                                ok="✓ Không phát hiện"
-                                                bad="⚠ Có thể chụp từ màn hình"
-                                            />
-                                            <OcrCheckCell
-                                                label="Số CCCD 12 chữ số"
-                                                value={idCheckValue(frontVerification)}
-                                                ok="✓ Hợp lệ, khớp ngày sinh & giới tính"
-                                                bad={
-                                                    frontVerification?.checks?.id_format_valid
-                                                        ? '⚠ Lệch ngày sinh / giới tính'
-                                                        : '⚠ Không đọc được / sai định dạng'
-                                                }
-                                            />
-                                        </div>
                                     </div>
                                 )}
                             </div>
