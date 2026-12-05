@@ -8,6 +8,7 @@ import { Chip } from '../ui';
 import { coverageText, statusInfo } from './factorState';
 import { potentialGain, TOP } from './Recommendations';
 import { ScoreBreakdown } from './ScoreBreakdown';
+import { confidenceNote } from './confidenceNote';
 
 const statusOf = (data: ListingHealth): HealthStatus | null => {
   if (data.status) return data.status;
@@ -30,7 +31,8 @@ function Blockers({ items }: { items: HealthBlocker[] }) {
 export function ScoreHero({ data }: { data: ListingHealth }) {
   const status = statusOf(data);
   const info = statusInfo(status);
-  const { coverage, confidence } = data;
+  const { coverage } = data;
+  const note = confidenceNote(data);
   const blockers = data.blockers ?? [];
   const gain = potentialGain(data);
   const todoCount = Math.min(TOP, data.recommendations?.length ?? 0);
@@ -43,9 +45,7 @@ export function ScoreHero({ data }: { data: ListingHealth }) {
         {status && status !== 'good' && <span className="text-xs text-stone-500">Tốt từ 80 điểm</span>}
       </div>
       {coverage && coverage.evaluated < coverage.total && <p className="m-0 mt-1.5 text-xs text-stone-500">{coverageText(coverage)}</p>}
-      {confidence && confidence.level !== 'Cao' && (
-        <p className="m-0 mt-1.5 text-xs text-amber-700">Điểm tạm tính (độ tin cậy {confidence.level}): ít tin để so hoặc còn thiếu dữ liệu.</p>
-      )}
+      {note && <p className="m-0 mt-1.5 max-w-xs text-xs leading-snug text-amber-700">{note}</p>}
       {data.change && (
         <p className="m-0 mt-2 text-xs leading-snug text-stone-600">
           <History size={13} aria-hidden className="mr-1 inline align-[-2px]" />

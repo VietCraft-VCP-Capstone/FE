@@ -8,6 +8,7 @@ import {
   SIMILAR_SHOP_INFO,
   VERDICT_INFO,
 } from './imageVerdictText';
+import { duplicateRefs, type DuplicateRef } from './duplicateRefData';
 
 export type ImageOutcome = 'pass' | 'fail' | 'warn' | 'unknown';
 
@@ -26,6 +27,7 @@ export interface EvaluatedImage {
   shortTag: string;
   tone: Tone;
   chips: ReasonChip[];
+  dupRefs: DuplicateRef[];
   countedInScore: boolean;
   partialCredit: boolean;
   supportsFeedback: boolean;
@@ -54,6 +56,7 @@ function evaluateOne(
   index: number,
   byId: Map<string, HealthCheck>,
   techFailure: boolean,
+  list: ImageEvidence[],
 ): EvaluatedImage {
   const ai = img.ai;
   const issues = Array.isArray(img.issues) ? img.issues : [];
@@ -98,6 +101,7 @@ function evaluateOne(
   }
 
   const supportsFeedback = ai?.verdict === 'duplicate' || ai?.verdict === 'mismatch';
+  const dupRefs = duplicateRefs(img, list, [dupWarnCheck, byId.get(`duplicate_other_shop:${index}`)]);
 
   if (failChips.length > 0) {
     const chips = [...failChips, ...warnChips];
@@ -111,6 +115,7 @@ function evaluateOne(
       shortTag: compactTag(chips, 'Chưa đạt'),
       tone: 'bad',
       chips,
+      dupRefs,
       countedInScore: false,
       partialCredit,
       supportsFeedback,
@@ -127,6 +132,7 @@ function evaluateOne(
       shortTag: compactTag(warnChips, 'Kiểm tra'),
       tone: 'warn',
       chips: warnChips,
+      dupRefs,
       countedInScore: true,
       partialCredit: false,
       supportsFeedback,
@@ -143,6 +149,7 @@ function evaluateOne(
       shortTag: 'Chưa đọc',
       tone: 'neutral',
       chips: [{ label: 'Chưa đọc được', tip: VERDICT_INFO.unanalyzed.text, tone: 'neutral' }],
+      dupRefs: [],
       countedInScore: true,
       partialCredit: false,
       supportsFeedback: false,
@@ -158,6 +165,7 @@ function evaluateOne(
     shortTag: 'Đạt',
     tone: 'good',
     chips: [],
+    dupRefs,
     countedInScore: true,
     partialCredit: false,
     supportsFeedback: false,
@@ -172,7 +180,7 @@ export function evaluateImages(factors?: HealthFactorV3[], checks?: HealthCheck[
   const target = Number.isFinite(rawTarget) && rawTarget > 0 ? Math.round(rawTarget) : null;
   const byId = checkMap(checks);
   const techFailure = imageFactor?.state === 'technical_failure';
-  const items = list.map((img, index) => evaluateOne(img, index, byId, techFailure));
+  const items = list.map((img, index) => evaluateOne(img, index, byId, techFailure, list));
 
   return {
     items,

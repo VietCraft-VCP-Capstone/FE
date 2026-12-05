@@ -62,10 +62,23 @@ const firstMatch = (evidence: Evidence): Record<string, unknown> => {
   return Array.isArray(m) && m.length ? m[0] : {};
 };
 
-export function matchedProducts(evidence: Evidence): string[] {
+export interface MatchedProduct { id: string; label: string }
+
+function matchLabel(x: Record<string, unknown>): string {
+  const title = x.title ? `“${String(x.title)}”` : 'Sản phẩm có ảnh trùng';
+  const shop = x.same_shop ? 'shop của bạn' : x.shop_name ? `shop ${String(x.shop_name)}` : 'shop khác';
+  return `${title} · ${shop}`;
+}
+
+export function matchedProducts(evidence: Evidence): MatchedProduct[] {
   const m = evidence?.matches;
   if (!Array.isArray(m)) return [];
-  return [...new Set(m.map(x => String(x?.product_id ?? '')).filter(Boolean))].slice(0, 3);
+  const out = new Map<string, MatchedProduct>();
+  for (const x of m) {
+    const id = String(x?.product_id ?? '');
+    if (id && !out.has(id)) out.set(id, { id, label: matchLabel(x) });
+  }
+  return [...out.values()].slice(0, 3);
 }
 
 export function evidenceRows(evidence: Evidence): Row[] {

@@ -29,15 +29,15 @@ function CheckRow({ c, productId, onDismiss }: { c: HealthCheck; productId: stri
         )}
         {matched.length > 0 && (
           <p className="m-0 mt-1.5 flex flex-wrap gap-x-4 gap-y-1 text-xs">
-            {matched.map((pid, i) => (
+            {matched.map(m => (
               <a
-                key={pid}
-                href={`/products/${pid}`}
+                key={m.id}
+                href={`/products/${m.id}`}
                 target="_blank"
                 rel="noreferrer"
                 className="inline-flex items-center gap-0.5 font-semibold text-[#007700] no-underline hover:underline"
               >
-                Xem sản phẩm có ảnh trùng{matched.length > 1 ? ` ${i + 1}` : ''}
+                {m.label}
                 <ArrowUpRight size={12} aria-hidden />
               </a>
             ))}

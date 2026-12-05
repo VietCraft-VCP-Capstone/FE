@@ -23,9 +23,9 @@ export interface RankedRow extends RankingItem {
 
 export const MARKET_FILTERS: { key: MarketPositionFilter; label: string; hint: string }[] = [
   { key: '', label: 'Vị thế: Tất cả', hint: 'Hiển thị mọi sản phẩm' },
-  { key: 'top', label: 'Vị thế: Dẫn đầu', hint: 'Hạng 1 hoặc nằm trong top 25% sản phẩm cùng mục trên toàn sàn' },
-  { key: 'mid', label: 'Vị thế: Nhóm giữa', hint: 'Nằm ở khoảng 25%–60% sản phẩm cùng mục trên toàn sàn' },
-  { key: 'low', label: 'Vị thế: Nhóm sau', hint: 'Xếp dưới 60% trong mục sản phẩm trên toàn sàn' },
+  { key: 'top', label: 'Vị thế: Dẫn đầu / Nhóm đầu', hint: 'Hạng 1 hoặc nằm trong 1/3 đầu của sản phẩm cùng mục trên toàn sàn' },
+  { key: 'mid', label: 'Vị thế: Nhóm giữa', hint: 'Nằm ở 1/3 giữa của sản phẩm cùng mục trên toàn sàn' },
+  { key: 'low', label: 'Vị thế: Nhóm cuối', hint: 'Nằm ở 1/3 cuối của sản phẩm cùng mục trên toàn sàn' },
   { key: 'unranked', label: 'Vị thế: Chưa xếp hạng', hint: 'Chưa có số liệu, chưa đủ 20 lượt xem hoặc chưa có đối thủ cùng mục' },
 ];
 
@@ -45,31 +45,28 @@ export function ranked(items: RankingItem[], key: RankMetric): RankingItem[] {
   return [...items].sort((a, b) => (valueOf(b, key) ?? -1) - (valueOf(a, key) ?? -1));
 }
 
+function tiedRank(value: number | null, values: (number | null)[]): number {
+  return 1 + values.filter(v => (v ?? -1) > (value ?? -1)).length;
+}
+
 export function rankItems(items: RankingItem[], key: RankMetric): RankedRow[] {
   const sorted = ranked(items, key);
-  const catTotals = new Map<string, number>();
-  for (const item of sorted) {
-    catTotals.set(item.category, (catTotals.get(item.category) ?? 0) + 1);
-  }
-  const catSeen = new Map<string, number>();
-  return sorted.map((item, idx) => {
-    const nextCatRank = (catSeen.get(item.category) ?? 0) + 1;
-    catSeen.set(item.category, nextCatRank);
-    return {
-      ...item,
-      rank: idx + 1,
-      categoryRank: nextCatRank,
-      categoryTotal: catTotals.get(item.category) ?? 1,
-    };
+  const all = sorted.map(i => valueOf(i, key));
+  const byCat = new Map<string, (number | null)[]>();
+  for (const item of sorted) byCat.set(item.category, [...(byCat.get(item.category) ?? []), valueOf(item, key)]);
+  return sorted.map(item => {
+    const value = valueOf(item, key);
+    const peers = byCat.get(item.category) ?? [];
+    return { ...item, rank: tiedRank(value, all), categoryRank: tiedRank(value, peers), categoryTotal: peers.length };
   });
 }
 
 export function marketTier(rank: Rank | null, active: boolean): MarketTier {
   if (!active || !rank) return 'unranked';
   if (rank.of <= 1) return 'solo';
-  const ratio = rank.rank / rank.of;
-  if (rank.rank === 1 || ratio <= 0.25) return 'top';
-  if (rank.rank === rank.of || (rank.of >= 4 && ratio > 0.6)) return 'low';
+  const pos = (rank.rank - 1) / (rank.of - 1);
+  if (pos <= 1 / 3) return 'top';
+  if (pos >= 2 / 3) return 'low';
   return 'mid';
 }
 
@@ -101,30 +98,9 @@ export function marketTierInfo(
   if (tier === 'solo' || !rank) {
     return { tier: 'solo', badge: 'Duy nhất (1/1)', detail: '', fillPct: 0 };
   }
-  const topPct = Math.max(1, Math.ceil((rank.rank / rank.of) * 100));
   const fillPct = Math.max(8, Math.round(((rank.of - rank.rank + 1) / rank.of) * 100));
-  if (tier === 'top') {
-    return {
-      tier,
-      badge: rank.rank === 1 ? 'Dẫn đầu' : `Top ${topPct}%`,
-      detail: '',
-      fillPct,
-    };
-  }
-  if (tier === 'mid') {
-    return {
-      tier,
-      badge: rank.of >= 4 ? `Top ${topPct}%` : 'Nhóm giữa',
-      detail: '',
-      fillPct,
-    };
-  }
-  return {
-    tier,
-    badge: 'Nhóm sau',
-    detail: '',
-    fillPct,
-  };
+  const badge = { top: rank.rank === 1 ? 'Dẫn đầu' : 'Nhóm đầu', mid: 'Nhóm giữa', low: 'Nhóm cuối' }[tier];
+  return { tier, badge, detail: '', fillPct };
 }
 
 export function nextLink(item: RankingItem, next: 'pricing' | 'tags' | null): { to: string; label: string } | null {
