@@ -8,6 +8,8 @@ import { evaluateImages, type EvaluatedImage, type ImageEvaluationSummary, type 
 import { FOCUS } from './healthStats';
 import { TIER_COLOR } from './tier';
 import { FEEDBACK_DONE, FEEDBACK_ERROR, FEEDBACK_OPTIONS } from './imageVerdictText';
+import { DuplicateRefs } from './DuplicateRefs';
+import { cdnThumb } from './cdnImage';
 
 const BTN = `h-6 cursor-pointer rounded border px-2 text-[11px] font-semibold transition-colors disabled:cursor-not-allowed disabled:opacity-50 ${FOCUS}`;
 const PICKED = 'border-[#007700] bg-[#007700]/[0.08] text-[#005B00]';
@@ -93,11 +95,12 @@ export function ImageLightbox({ items, activeIndex, onChange }: {
   );
 }
 
-function ImageCard({ image, productId, initial, onPreview }: {
+function ImageCard({ image, productId, initial, onPreview, onPreviewIndex }: {
   image: EvaluatedImage;
   productId?: string;
   initial?: FeedbackVerdict;
   onPreview: () => void;
+  onPreviewIndex: (index: number) => void;
 }) {
   const [picked, setPicked] = useState(initial);
   const [sending, setSending] = useState(false);
@@ -144,7 +147,8 @@ function ImageCard({ image, productId, initial, onPreview }: {
           className={`group relative block aspect-square w-full cursor-zoom-in overflow-hidden border-0 bg-stone-100 p-0 text-left ${FOCUS}`}
         >
           <img
-            src={image.url}
+            src={cdnThumb(image.url, 240)}
+            loading="lazy"
             alt={`Ảnh ${image.index + 1} - ${image.statusLabel}`}
             className="block h-full w-full object-cover transition-transform duration-200 group-hover:scale-[1.03]"
           />
@@ -178,6 +182,7 @@ function ImageCard({ image, productId, initial, onPreview }: {
             <span>Đủ tiêu chí</span>
           </div>
         )}
+        <DuplicateRefs refs={image.dupRefs} onPreview={onPreviewIndex} />
 
         {productId && image.supportsFeedback && (
           <div className="flex flex-wrap items-center gap-1 border-t border-stone-100 pt-1.5">
@@ -235,6 +240,7 @@ export function ImageVerdicts({ data, productId, showLegend = true }: { data: Li
             productId={productId}
             initial={data.feedback?.find(f => f.image_url === image.url)?.verdict}
             onPreview={() => setPreviewIndex(idx)}
+            onPreviewIndex={setPreviewIndex}
           />
         ))}
       </ul>

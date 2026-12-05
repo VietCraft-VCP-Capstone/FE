@@ -110,6 +110,7 @@ export interface ImageAi {
 export interface ImageEvidence {
   url: string;
   duplicate?: boolean;
+  dup_of?: number;
   issues?: string[];
   ai?: ImageAi;
 }
