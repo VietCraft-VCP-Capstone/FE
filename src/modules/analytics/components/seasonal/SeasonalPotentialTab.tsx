@@ -55,8 +55,14 @@ interface SeasonalPotentialTabProps {
   readyIdeas: ReadyToShipIdea[];
   podBlanks: PodBlankSuggestion[];
   aiIdeas?: AiShopIdea[];
+  onAiIdeasChange?: (nextIdeas: AiShopIdea[]) => void;
   shopDna?: ShopDnaSummary;
   savedIdeaDrafts?: SavedIdeaDraftMap;
+  onDraftSaved?: (
+    ideaId: string,
+    draft: { title?: string; concept?: string; price_vnd?: number; tags?: string[] },
+    res: { idea_drafts?: Record<string, any>; saved_ideas?: string[]; idea_snapshots?: Record<string, SeasonalIdeaSnapshot> },
+  ) => void;
   focusIdeaId?: string | null;
   onClearFocusIdea?: () => void;
   potentialProfiles?: PotentialProfile[];
@@ -83,9 +89,11 @@ export function SeasonalPotentialTab({
   readyIdeas,
   podBlanks,
   aiIdeas: aiIdeasProp = NO_AI_IDEAS,
+  onAiIdeasChange,
   aiIdeasStatus,
   shopDna,
   savedIdeaDrafts = {},
+  onDraftSaved,
   focusIdeaId,
   onClearFocusIdea,
   potentialProfiles = [],
@@ -100,9 +108,11 @@ export function SeasonalPotentialTab({
   const [moreNotice, setMoreNotice] = useState<string | null>(null);
   useEffect(() => {
     setAiIdeas(aiIdeasProp);
+  }, [aiIdeasProp]);
+  useEffect(() => {
     setMoreState('idle');
     setMoreNotice(null);
-  }, [aiIdeasProp]);
+  }, [planRef?.camp_id, planRef?.event_year]);
   const [activeTab, setActiveTab] = useState<'ai' | 'ready' | 'pod'>(aiIdeas.length > 0 ? 'ai' : 'ready');
   const [sortOption, setSortOption] = useState<'profit' | 'newest'>('profit');
   const [localDrafts, setLocalDrafts] = useState<SavedIdeaDraftMap>(savedIdeaDrafts);
@@ -116,6 +126,7 @@ export function SeasonalPotentialTab({
   } | null>(null);
   const [savingDraft, setSavingDraft] = useState(false);
   const [draftNotice, setDraftNotice] = useState<string | null>(null);
+  const [modalError, setModalError] = useState<string | null>(null);
 
   useEffect(() => {
     setLocalDrafts(prev => ({ ...savedIdeaDrafts, ...prev }));
@@ -130,6 +141,7 @@ export function SeasonalPotentialTab({
       const next: AiShopIdea[] = Array.isArray(res?.ideas) ? res.ideas : aiIdeas;
       const added = next.length - aiIdeas.length;
       setAiIdeas(next);
+      onAiIdeasChange?.(next);
       setMoreState('idle');
       setMoreNotice(added > 0 ? `Đã thêm ${added} ý tưởng mới.` : null);
     } catch (err) {
@@ -188,42 +200,49 @@ export function SeasonalPotentialTab({
   const handleSaveDraft = async () => {
     if (!editingIdea) return;
     setSavingDraft(true);
+    setModalError(null);
     const parsedTags = editingIdea.tagsText
       .split(',')
       .map(s => s.trim())
       .filter(Boolean);
+    const snapshot: SeasonalIdeaSnapshot = {
+      title: editingIdea.title,
+      kind: snapshotKindOf(editingIdea.id, editingIdea.isPod),
+      price_vnd: editingIdea.price_vnd || undefined,
+      keyword: parsedTags[0],
+    };
     try {
       if (!planRef) throw new Error('missing_plan_ref');
-      await analyticsApi.saveSeasonalIdeaDraft({
+      const res = await analyticsApi.saveSeasonalIdeaDraft({
         ...planRef,
         idea_id: editingIdea.id,
         title: editingIdea.title,
         concept: editingIdea.concept,
         price_vnd: editingIdea.price_vnd,
         tags: parsedTags,
+        snapshot,
       });
+      if (!res?.success) {
+        throw new Error('save_failed');
+      }
+      const nextDraft = {
+        title: editingIdea.title,
+        concept: editingIdea.concept,
+        price_vnd: editingIdea.price_vnd,
+        tags: parsedTags,
+      };
       setLocalDrafts(prev => ({
         ...prev,
-        [editingIdea.id]: {
-          title: editingIdea.title,
-          concept: editingIdea.concept,
-          price_vnd: editingIdea.price_vnd,
-          tags: parsedTags,
-        },
+        [editingIdea.id]: nextDraft,
       }));
-      if (!savedIdeas[editingIdea.id]) {
-        onToggleSaveIdea(editingIdea.id, {
-          title: editingIdea.title,
-          kind: snapshotKindOf(editingIdea.id, editingIdea.isPod),
-          price_vnd: editingIdea.price_vnd || undefined,
-          keyword: parsedTags[0],
-        });
-      }
-      setDraftNotice(`Đã lưu bản chỉnh sửa ý tưởng «${editingIdea.title}».`);
-      setTimeout(() => setDraftNotice(null), 3000);
-    } catch (err) {
-      setDraftNotice(seasonalSaveError(err, 'Không thể lưu bản sửa lúc này.'));
+      // BE /idea-draft đã tự $addToSet vào saved_ideas + lưu snapshot: chỉ đồng bộ state cha, KHÔNG gọi onToggleSaveIdea (tránh tự $pull xóa mất)
+      onDraftSaved?.(editingIdea.id, nextDraft, res);
+      const savedTitle = editingIdea.title;
+      setEditingIdea(null);
+      setDraftNotice(`Đã lưu bản chỉnh sửa ý tưởng «${savedTitle}» vào sổ tay.`);
       setTimeout(() => setDraftNotice(null), 3500);
+    } catch (err) {
+      setModalError(seasonalSaveError(err, 'Không thể lưu bản sửa lúc này. Vui lòng thử lại.'));
     } finally {
       setSavingDraft(false);
     }
@@ -423,15 +442,16 @@ export function SeasonalPotentialTab({
                   <div className="pt-3 mt-3 border-t border-stone-100 space-y-2">
                     <button
                       type="button"
-                      onClick={() =>
+                      onClick={() => {
+                        setModalError(null);
                         setEditingIdea({
                           id: ai.id,
                           title: displayTitle,
                           concept: displayConcept,
                           price_vnd: displayPrice,
                           tagsText: displayTags.join(', '),
-                        })
-                      }
+                        });
+                      }}
                       className="flex w-full items-center justify-center gap-1.5 rounded-xl border border-stone-200 bg-stone-50 py-2 text-xs font-bold text-stone-800 hover:border-[#007700] hover:text-[#007700] hover:bg-white transition-colors"
                     >
                       <Pencil size={13} /> Chỉnh sửa &amp; Tạo sản phẩm
@@ -440,28 +460,6 @@ export function SeasonalPotentialTab({
                     <button
                       type="button"
                       onClick={() => {
-                        if (!isSaved) {
-                          // Tự động lưu bản chụp (snapshot) để ý tưởng đã chọn không bị mất/đè khi restart server
-                          setLocalDrafts(prev => ({
-                            ...prev,
-                            [ai.id]: {
-                              title: displayTitle,
-                              concept: displayConcept,
-                              price_vnd: displayPrice,
-                              tags: displayTags,
-                            },
-                          }));
-                          if (planRef) analyticsApi
-                            .saveSeasonalIdeaDraft({
-                              ...planRef,
-                              idea_id: ai.id,
-                              title: displayTitle,
-                              concept: displayConcept,
-                              price_vnd: displayPrice,
-                              tags: displayTags,
-                            })
-                            .catch(() => {});
-                        }
                         onToggleSaveIdea(ai.id, {
                           title: displayTitle,
                           kind: 'ai',
@@ -689,6 +687,7 @@ export function SeasonalPotentialTab({
                   onClick={() => {
                     const d = localDrafts[ideaId];
                     const parsedPrice = Number(String(item.suggested_price || '').replace(/[^\d]/g, '')) || 0;
+                    setModalError(null);
                     setEditingIdea({
                       id: ideaId,
                       title: d?.title || item.title,
@@ -758,13 +757,22 @@ export function SeasonalPotentialTab({
               </h4>
               <button
                 type="button"
-                onClick={() => setEditingIdea(null)}
+                onClick={() => {
+                  setModalError(null);
+                  setEditingIdea(null);
+                }}
                 className="rounded p-1 text-stone-400 hover:bg-stone-100 hover:text-stone-700"
                 aria-label="Đóng"
               >
                 <X size={16} />
               </button>
             </div>
+
+            {modalError && (
+              <div className="rounded-lg border border-rose-200 bg-rose-50 px-3 py-2 text-xs font-medium text-rose-800">
+                {modalError}
+              </div>
+            )}
 
             <div className="space-y-3 text-xs">
               <div>

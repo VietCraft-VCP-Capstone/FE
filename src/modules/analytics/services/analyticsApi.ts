@@ -172,7 +172,13 @@ export const analyticsApi = {
     concept: string;
     price_vnd?: number;
     tags: string[];
-  }): Promise<{ success: boolean; idea_drafts: Record<string, any>; saved_ideas?: string[] }> {
+    snapshot?: SeasonalIdeaSnapshot;
+  }): Promise<{
+    success: boolean;
+    idea_drafts: Record<string, any>;
+    saved_ideas?: string[];
+    idea_snapshots?: Record<string, SeasonalIdeaSnapshot>;
+  }> {
     const res = await api.post(`${BASE}/forecast/seasonal/idea-draft`, payload);
     return res.data;
   },
