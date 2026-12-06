@@ -58,6 +58,10 @@ export function SeasonalPage() {
 
   // Quản lý trạng thái gom ý tưởng vào kế hoạch (đồng bộ database shop)
   const [savedIdeas, setSavedIdeas] = useState<Record<string, boolean>>({});
+  // Giữ danh sách ý tưởng AI (gồm cả ý tưởng vừa "Gợi ý thêm") và bản nháp đã chỉnh sửa ở cấp trang,
+  // tránh bị mất khi chuyển tab làm unmount SeasonalPotentialTab.
+  const [pageAiIdeas, setPageAiIdeas] = useState<any[]>([]);
+  const [pageIdeaDrafts, setPageIdeaDrafts] = useState<Record<string, any>>({});
 
   // Quản lý trạng thái đánh dấu hoàn thành các mốc kế hoạch (đồng bộ database shop)
   const [checkedMilestones, setCheckedMilestones] = useState<Record<string, boolean>>({});
@@ -124,6 +128,8 @@ export function SeasonalPage() {
         setCheckedMilestones(state.data.checked_milestones);
       }
       setSavedSnapshots(state.data.saved_idea_snapshots || {});
+      setPageAiIdeas(Array.isArray((state.data as any).ai_ideas) ? (state.data as any).ai_ideas : []);
+      setPageIdeaDrafts((state.data as any).saved_idea_drafts || {});
     }
   }, [state]);
 
@@ -136,6 +142,28 @@ export function SeasonalPage() {
   };
 
   const [savedSnapshots, setSavedSnapshots] = useState<Record<string, SeasonalIdeaSnapshot>>({});
+
+  // Đồng bộ bản chỉnh sửa + danh sách sổ tay + snapshot sau khi `POST /idea-draft` thành công
+  // (KHÔNG gọi lại toggleSaveIdea để tránh bị BE `$pull` xóa mất ý tưởng vừa lưu)
+  const handleIdeaDraftSaved = (
+    ideaId: string,
+    draft: { title?: string; concept?: string; price_vnd?: number; tags?: string[] },
+    res: { idea_drafts?: Record<string, any>; saved_ideas?: string[]; idea_snapshots?: Record<string, SeasonalIdeaSnapshot> },
+  ) => {
+    setPageIdeaDrafts(prev => ({ ...prev, ...(res.idea_drafts || {}), [ideaId]: draft }));
+    if (Array.isArray(res.saved_ideas)) {
+      const map: Record<string, boolean> = {};
+      res.saved_ideas.forEach(id => {
+        map[id] = true;
+      });
+      setSavedIdeas(map);
+    } else {
+      setSavedIdeas(prev => ({ ...prev, [ideaId]: true }));
+    }
+    if (res.idea_snapshots) {
+      setSavedSnapshots(prev => ({ ...prev, ...res.idea_snapshots }));
+    }
+  };
 
   const toggleSaveIdea = async (key: string, snapshot?: SeasonalIdeaSnapshot) => {
     const plan = planRefFor();
@@ -452,9 +480,14 @@ export function SeasonalPage() {
               ? data.story?.results
               : data.story?.overview;
 
-          const aiIdeas: any[] = Array.isArray((data as any).ai_ideas) ? (data as any).ai_ideas : [];
+          const aiIdeas: any[] = pageAiIdeas.length > 0
+            ? pageAiIdeas
+            : (Array.isArray((data as any).ai_ideas) ? (data as any).ai_ideas : []);
           const shopDna = (data as any).shop_dna;
-          const savedIdeaDrafts: Record<string, any> = (data as any).saved_idea_drafts || {};
+          const savedIdeaDrafts: Record<string, any> = {
+            ...((data as any).saved_idea_drafts || {}),
+            ...pageIdeaDrafts,
+          };
           const occasionReviews: Record<string, OccasionReview> = (data as any).occasion_reviews || {};
 
           const savedIdeaItems = Object.entries(savedIdeas)
@@ -737,9 +770,11 @@ export function SeasonalPage() {
                       readyIdeas={readyIdeas}
                       podBlanks={podBlanks}
                       aiIdeas={aiIdeas}
+                      onAiIdeasChange={setPageAiIdeas}
                       aiIdeasStatus={data.ai_ideas_status}
                       shopDna={shopDna}
                       savedIdeaDrafts={savedIdeaDrafts}
+                      onDraftSaved={handleIdeaDraftSaved}
                       focusIdeaId={focusIdeaId}
                       onClearFocusIdea={() => setFocusIdeaId(null)}
                       potentialProfiles={data.potential_profiles}
