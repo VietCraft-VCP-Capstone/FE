@@ -5,6 +5,7 @@ import { CheckCircle2, ExternalLink, Printer, RotateCcw, XCircle } from 'lucide-
 import { refundService, type RefundRequest } from '../../../order/services/refundService';
 import { getApiErrorMessage } from '../../../../infrastructure/api/interceptors';
 import { ManualRefundPanel } from './ManualRefundPanel';
+import { RejectEvidencePicker } from './RejectEvidencePicker';
 import {
   EXECUTION_LABEL,
   ORDER_STATUS_LABEL,
@@ -39,11 +40,12 @@ export function SellerRefundRequestDrawer({
   onUpdated: (message: string) => void;
 }) {
   const [note, setNote] = useState('');
+  const [proof, setProof] = useState<string[]>([]);
   const [busy, setBusy] = useState<'APPROVE' | 'REJECT' | 'RETRY' | null>(null);
   const [error, setError] = useState('');
 
   // Mỗi yêu cầu một ghi chú riêng: đổi yêu cầu thì xoá nháp và lỗi cũ.
-  useEffect(() => { setNote(''); setError(''); }, [item?._id]);
+  useEffect(() => { setNote(''); setProof([]); setError(''); }, [item?._id]);
 
   if (!item) return <Drawer open={false} onClose={onClose} />;
 
@@ -62,9 +64,10 @@ export function SellerRefundRequestDrawer({
 
   const decide = async (decision: 'APPROVE' | 'REJECT') => {
     if (!note.trim()) { setError('Nhập ghi chú để người mua hiểu quyết định của bạn.'); return; }
+    if (decision === 'REJECT' && !proof.length) { setError('Từ chối cần kèm ít nhất 1 ảnh hoặc video bằng chứng.'); return; }
     setBusy(decision); setError('');
     try {
-      await refundService.sellerDecision(item._id, decision, note.trim());
+      await refundService.sellerDecision(item._id, decision, note.trim(), decision === 'REJECT' ? proof : undefined);
       onUpdated(decision === 'APPROVE' ? approvedToast : 'Đã từ chối yêu cầu hoàn tiền.');
     } catch (cause) {
       setError(getApiErrorMessage(cause, 'Không cập nhật được yêu cầu. Vui lòng thử lại.'));
@@ -89,7 +92,7 @@ export function SellerRefundRequestDrawer({
     item.seller_response && { who: 'Bạn', ...item.seller_response },
     item.printer_response && { who: 'Xưởng in', ...item.printer_response },
     item.admin_decision && { who: 'Admin', decision: item.admin_decision.decision, note: item.admin_decision.note, responded_at: '' },
-  ].filter(Boolean) as { who: string; decision: 'APPROVE' | 'REJECT'; note?: string; responded_at?: string }[];
+  ].filter(Boolean) as { who: string; decision: 'APPROVE' | 'REJECT'; note?: string; evidence?: string[]; responded_at?: string }[];
 
   return (
     <Drawer
@@ -123,6 +126,7 @@ export function SellerRefundRequestDrawer({
               status={error && !note.trim() ? 'error' : undefined}
             />
           </label>
+          <RejectEvidencePicker value={proof} onChange={urls => { setProof(urls); if (error) setError(''); }} />
           {error && <p role="alert" className="m-0 text-[13px] font-medium text-red-700">{error}</p>}
           <div className="flex items-center justify-end gap-2">
             <Popconfirm
@@ -131,10 +135,10 @@ export function SellerRefundRequestDrawer({
               okText="Từ chối"
               cancelText="Quay lại"
               okButtonProps={{ danger: true }}
-              disabled={!note.trim()}
+              disabled={!note.trim() || !proof.length}
               onConfirm={() => decide('REJECT')}
             >
-              <Button danger icon={<XCircle size={15} />} loading={busy === 'REJECT'} disabled={busy !== null} onClick={() => { if (!note.trim()) void decide('REJECT'); }}>
+              <Button danger icon={<XCircle size={15} />} loading={busy === 'REJECT'} disabled={busy !== null} onClick={() => { if (!note.trim() || !proof.length) void decide('REJECT'); }}>
                 Từ chối
               </Button>
             </Popconfirm>
@@ -269,6 +273,15 @@ export function SellerRefundRequestDrawer({
                   <span className={r.decision === 'REJECT' ? 'text-red-700' : 'text-[#007700]'}>{r.decision === 'REJECT' ? 'từ chối' : 'chấp thuận'}</span>
                   {r.responded_at && <span className="text-stone-500">, {dateTimeText(r.responded_at)}</span>}
                   {r.note && <p className="mb-0 mt-0.5 text-stone-700">{r.note}</p>}
+                  {r.evidence?.length ? (
+                    <div className="mt-1.5 flex flex-wrap gap-1.5">
+                      {r.evidence.map((url, index) => (
+                        <a key={url} href={url} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 rounded-md border border-stone-200 px-2 py-1 text-[12px] font-semibold text-[#007700] hover:bg-stone-50">
+                          {isVideoUrl(url) ? 'Video' : 'Ảnh'} {index + 1} <ExternalLink size={12} aria-hidden />
+                        </a>
+                      ))}
+                    </div>
+                  ) : null}
                 </li>
               ))}
               {item.dispute && (
