@@ -4,7 +4,7 @@ import { Check, X } from 'lucide-react';
 import type { RefundRequest } from '../../../order/services/refundService';
 
 type Decision = 'APPROVE' | 'REJECT';
-type CostBearer = 'SELLER' | 'PRINTER' | 'PLATFORM';
+type CostBearer = 'SELLER' | 'PRINTER';
 type Props = {
   item: RefundRequest;
   busy: boolean;
@@ -16,7 +16,6 @@ type Props = {
 const COST_OPTIONS: { value: CostBearer; title: string; detail: string }[] = [
   { value: 'SELLER', title: 'Seller', detail: 'Người bán chịu chi phí hoàn.' },
   { value: 'PRINTER', title: 'Printer', detail: 'Đơn vị in chịu chi phí. Chỉ phù hợp với lỗi từ Printer.' },
-  { value: 'PLATFORM', title: 'Platform', detail: 'Nền tảng chịu chi phí hoàn.' },
 ];
 
 export function AdminRefundDecisionForm({ item, busy, error, onClose, onSubmit }: Props) {
