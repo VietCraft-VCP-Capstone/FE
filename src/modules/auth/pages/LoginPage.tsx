@@ -180,17 +180,15 @@ export function LoginPage({ onLogin, onGoogleLogin, user }: LoginPageProps) {
         }, 2000);
       } else if (code === 'ACCOUNT_LOCKED') {
         setError(errData.error || 'Tài khoản của bạn đã bị khóa. Vui lòng liên hệ quản trị viên.');
-      } else if (code === 'USER_NOT_FOUND') {
-        setError(errData.error || 'Email hoặc mật khẩu không chính xác.');
-      } else if (code === 'INVALID_PASSWORD') {
+      } else if (code === 'INVALID_CREDENTIALS' || code === 'USER_NOT_FOUND' || code === 'INVALID_PASSWORD') {
         const attempts = (rl.attempts || 0) + 1;
         if (attempts >= MAX_ATTEMPTS) {
           setRateLimit(em, { attempts, lockedUntil: Date.now() + LOCKOUT_MS });
-          setError('Bạn đã nhập sai mật khẩu 5 lần. Tài khoản tạm thời bị khóa trong 15 phút.');
+          setError('Bạn đã đăng nhập sai 5 lần. Vui lòng thử lại sau 15 phút.');
         } else {
           setRateLimit(em, { attempts });
           const remaining = MAX_ATTEMPTS - attempts;
-          setError(`Mật khẩu không chính xác. Bạn còn ${remaining} lần thử trước khi bị tạm khóa.`);
+          setError(`Email hoặc mật khẩu không chính xác. Bạn còn ${remaining} lần thử.`);
         }
       } else {
         setError(getApiErrorMessage(err, 'Đăng nhập không thành công. Vui lòng thử lại.'));
