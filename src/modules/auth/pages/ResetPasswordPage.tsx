@@ -87,6 +87,8 @@ export const ResetPasswordPage: React.FC = () => {
       errors.newPassword = 'Vui lòng nhập mật khẩu mới.';
     } else if (newPassword.length < 8) {
       errors.newPassword = 'Mật khẩu mới phải có ít nhất 8 ký tự.';
+    } else if (!/\p{L}/u.test(newPassword) || !/\d/.test(newPassword)) {
+      errors.newPassword = 'Mật khẩu mới phải có cả chữ cái và chữ số.';
     }
 
     if (!confirmPassword) {

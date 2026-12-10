@@ -102,6 +102,7 @@ export function SignupPage({ onSignup, onGoogleLogin, user }: SignupPageProps) {
   const validatePassword = (val: string): string | undefined => {
     if (!val) return 'Vui lòng tạo mật khẩu.';
     if (val.length < 8) return 'Mật khẩu phải có ít nhất 8 ký tự.';
+    if (!/\p{L}/u.test(val) || !/\d/.test(val)) return 'Mật khẩu phải có cả chữ cái và chữ số.';
     return undefined;
   };
 
@@ -330,7 +331,7 @@ export function SignupPage({ onSignup, onGoogleLogin, user }: SignupPageProps) {
                   id="su-pw"
                   type={showPw ? 'text' : 'password'}
                   autoComplete="new-password"
-                  placeholder="Tạo mật khẩu (ít nhất 8 ký tự)"
+                  placeholder="Ít nhất 8 ký tự, gồm chữ và số"
                   value={password}
                   onChange={e => handlePasswordChange(e.target.value)}
                   onBlur={handlePasswordBlur}
