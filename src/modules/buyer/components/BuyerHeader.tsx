@@ -110,14 +110,12 @@ export function BuyerHeader({ user, cartCount = 0, search, setSearch }: BuyerHea
 
     window.addEventListener('wishlist-updated', refreshFavCount);
     window.addEventListener('vietcraft-chat-unread-updated', handleChatUpdate);
-    window.addEventListener('vietcraft-message-received', refreshChatUnread);
     window.addEventListener('vietcraft-notification-unread-updated', handleNotifUpdate);
     window.addEventListener('vietcraft-notification-received', handleNotifUpdate);
 
     return () => {
       window.removeEventListener('wishlist-updated', refreshFavCount);
       window.removeEventListener('vietcraft-chat-unread-updated', handleChatUpdate);
-      window.removeEventListener('vietcraft-message-received', refreshChatUnread);
       window.removeEventListener('vietcraft-notification-unread-updated', handleNotifUpdate);
       window.removeEventListener('vietcraft-notification-received', handleNotifUpdate);
     };

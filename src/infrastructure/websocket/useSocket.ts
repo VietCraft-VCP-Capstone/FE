@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, useCallback } from 'react';
 import { io, Socket } from 'socket.io-client';
-import { ChatMessage, appendUniqueMessage } from '../../modules/chat/types/chatTypes';
+import { ChatMessage } from '../../modules/chat/types/chatTypes';
 
 const SOCKET_URL = import.meta.env.VITE_WS_URL || (import.meta.env.VITE_API_URL ? import.meta.env.VITE_API_URL.replace(/\/api\/?$/, '') : (typeof window !== 'undefined' && window.location.hostname === 'localhost' ? 'http://localhost:8080' : ''));
 
@@ -14,6 +14,7 @@ export interface SendMessageOptions {
 }
 
 let sharedSocket: Socket | null = null;
+let sharedToken: string | null = null;
 let subscriberCount = 0;
 let disconnectTimeout: any = null;
 
@@ -32,11 +33,20 @@ function normalizeMsg(msg: any, fallbackRoomId?: string): ChatMessage {
   };
 }
 
+// Chuyển sự kiện socket thành sự kiện window ĐÚNG MỘT LẦN cho mỗi socket. Trước đây mỗi nơi gọi useSocket
+// lại gắn bộ nghe riêng nên một tin nhắn bị phát lại 2-3 lần, mỗi lần kéo theo một lượt gọi API.
+function attachGlobalListeners(socket: Socket) {
+  const fire = (name: string, detail: unknown) => window.dispatchEvent(new CustomEvent(name, { detail }));
+  socket.on('message_received', (msg: any) => fire('vietcraft-message-received', normalizeMsg(msg)));
+  socket.on('new_message_notification', (data: { unreadCount?: number }) => fire('vietcraft-chat-unread-updated', data));
+  socket.on('unread_count_updated', (data: { unreadCount: number }) => fire('vietcraft-chat-unread-updated', data));
+  socket.on('notification_received', (n: any) => fire('vietcraft-notification-received', n));
+  socket.on('notification_unread_count', (data: { unreadCount: number }) => fire('vietcraft-notification-unread-updated', data));
+}
+
 export function useSocket(currentRoomId?: string) {
-  const [messages, setMessages] = useState<ChatMessage[]>([]);
   const [isConnected, setIsConnected] = useState<boolean>(Boolean(sharedSocket?.connected));
   const [isTypingPartner, setIsTypingPartner] = useState(false);
-  const [lastMessage, setLastMessage] = useState<ChatMessage | null>(null);
   const typingTimeoutRef = useRef<any>(null);
   const currentRoomRef = useRef<string | undefined>(currentRoomId);
   currentRoomRef.current = currentRoomId;
@@ -60,14 +70,22 @@ export function useSocket(currentRoomId?: string) {
 
     subscriberCount++;
 
-    if (!sharedSocket || !sharedSocket.connected) {
-      const socket = io(SOCKET_URL, {
+    // Đổi tài khoản thì mở lại; socket đang kết nối hoặc đang tự nối lại thì dùng tiếp (trước đây cứ chưa
+    // `connected` là mở thêm một socket mới, socket cũ bị bỏ lại vẫn kết nối nên mỗi tab giữ 2 kết nối)
+    if (sharedSocket && sharedToken !== token) {
+      sharedSocket.disconnect();
+      sharedSocket = null;
+    }
+    if (!sharedSocket || !sharedSocket.active) {
+      sharedSocket?.disconnect();
+      sharedSocket = io(SOCKET_URL, {
         auth: { token },
         transports: ['websocket', 'polling'],
         reconnectionAttempts: 10,
         reconnectionDelay: 1000
       });
-      sharedSocket = socket;
+      sharedToken = token;
+      attachGlobalListeners(sharedSocket);
     }
 
     const socket = sharedSocket;
@@ -81,35 +99,6 @@ export function useSocket(currentRoomId?: string) {
 
     const handleDisconnect = () => {
       setIsConnected(false);
-    };
-
-    const handleMessageReceived = (msg: any) => {
-      const normalized = normalizeMsg(msg, currentRoomRef.current);
-      setMessages((prev) => appendUniqueMessage(prev, normalized));
-      setLastMessage(normalized);
-      window.dispatchEvent(new CustomEvent('vietcraft-message-received', { detail: normalized }));
-    };
-
-    const handleNewMessageNotif = (data: { message?: any; unreadCount?: number }) => {
-      window.dispatchEvent(new CustomEvent('vietcraft-chat-unread-updated', { detail: data }));
-      if (data?.message) {
-        const normalized = normalizeMsg(data.message, currentRoomRef.current);
-        setMessages((prev) => appendUniqueMessage(prev, normalized));
-        setLastMessage(normalized);
-        window.dispatchEvent(new CustomEvent('vietcraft-message-received', { detail: normalized }));
-      }
-    };
-
-    const handleUnreadUpdated = (data: { unreadCount: number }) => {
-      window.dispatchEvent(new CustomEvent('vietcraft-chat-unread-updated', { detail: data }));
-    };
-
-    const handleNotificationReceived = (notification: any) => {
-      window.dispatchEvent(new CustomEvent('vietcraft-notification-received', { detail: notification }));
-    };
-
-    const handleNotificationUnreadCount = (data: { unreadCount: number }) => {
-      window.dispatchEvent(new CustomEvent('vietcraft-notification-unread-updated', { detail: data }));
     };
 
     const handleUserTyping = (data: { userId: string; roomId: string; isTyping: boolean }) => {
@@ -126,11 +115,6 @@ export function useSocket(currentRoomId?: string) {
 
     socket.on('connect', handleConnect);
     socket.on('disconnect', handleDisconnect);
-    socket.on('message_received', handleMessageReceived);
-    socket.on('new_message_notification', handleNewMessageNotif);
-    socket.on('unread_count_updated', handleUnreadUpdated);
-    socket.on('notification_received', handleNotificationReceived);
-    socket.on('notification_unread_count', handleNotificationUnreadCount);
     socket.on('user_typing', handleUserTyping);
 
     if (socket.connected) {
@@ -144,11 +128,6 @@ export function useSocket(currentRoomId?: string) {
       subscriberCount--;
       socket.off('connect', handleConnect);
       socket.off('disconnect', handleDisconnect);
-      socket.off('message_received', handleMessageReceived);
-      socket.off('new_message_notification', handleNewMessageNotif);
-      socket.off('unread_count_updated', handleUnreadUpdated);
-      socket.off('notification_received', handleNotificationReceived);
-      socket.off('notification_unread_count', handleNotificationUnreadCount);
       socket.off('user_typing', handleUserTyping);
 
       if (subscriberCount <= 0) {
@@ -219,9 +198,6 @@ export function useSocket(currentRoomId?: string) {
   return {
     socket: sharedSocket,
     isConnected,
-    messages,
-    setMessages,
-    lastMessage,
     isTypingPartner,
     sendMessage,
     sendTyping,

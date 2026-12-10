@@ -1,5 +1,4 @@
 import { Bold, Italic, List, ListOrdered, Link as LinkIcon, Minus, LucideIcon } from 'lucide-react';
-import { HINT } from './form/formUi';
 
 interface ProductFormDescriptionEditorProps {
   value: string;
@@ -64,7 +63,6 @@ export function ProductFormDescriptionEditor({ value, onChange }: ProductFormDes
           className="block w-full resize-y p-3 text-sm leading-relaxed text-stone-900 placeholder:text-stone-400 focus:outline-none"
         />
       </div>
-      <p className={`m-0 ${HINT}`}>Hỗ trợ định dạng Markdown. {value.trim().length} ký tự.</p>
     </div>
   );
 }

@@ -681,6 +681,7 @@ export function BuyerProfilePage({ onLogout }: BuyerProfilePageProps) {
                                                     )}
                                                 </div>
                                                 <p className="text-xs text-gray-500 font-medium leading-relaxed max-w-2xl">{getFullAddressText(addr)}</p>
+                                                {addr.needs_update && <p className="text-[11px] font-bold text-amber-700 mt-1">Địa chỉ này theo đơn vị hành chính cũ. Bấm Sửa để chọn lại Tỉnh/Thành và Phường/Xã.</p>}
                                             </div>
                                             <div className="flex items-center gap-2 self-end sm:self-center">
                                                 {!addr.is_default && (

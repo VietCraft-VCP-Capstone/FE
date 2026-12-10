@@ -219,13 +219,18 @@ export function useProductFormState(isOpen: boolean, product?: ProductItem | nul
     }));
   };
 
+  // So thẻ không phân biệt hoa thường, dấu và khoảng trắng: "Váy  đầm" khớp thẻ "vay dam" đã có trong kho
+  const tagKey = (x: string) =>
+    x.normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/đ/gi, 'd').replace(/#/g, ' ').replace(/\s+/g, ' ').trim().toLowerCase();
+
+  /** Thẻ có sẵn trong kho thì dùng lại, chỉ đề xuất thẻ mới khi kho chưa có. */
   const addTag = (name: string) => {
-    const key = name.toLowerCase();
-    const matched = tags.find(t => t.name.toLowerCase() === key);
+    const key = tagKey(name);
+    const matched = tags.find(t => tagKey(t.name) === key);
     if (matched) {
       setFormData(prev => (prev.tagIds.includes(matched._id) ? prev : { ...prev, tagIds: [...prev.tagIds, matched._id] }));
     } else {
-      setNewTagNames(prev => (prev.some(t => t.toLowerCase() === key) ? prev : [...prev, name]));
+      setNewTagNames(prev => (prev.some(t => tagKey(t) === key) ? prev : [...prev, name]));
     }
   };
 
