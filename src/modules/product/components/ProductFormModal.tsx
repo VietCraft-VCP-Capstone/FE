@@ -1,4 +1,4 @@
-import React, { useRef, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { X } from 'lucide-react';
 import { FormSection } from './form/formUi';
 import { buildFormNav } from './form/formSections';
@@ -20,6 +20,7 @@ import { ProductFormDescriptionEditor } from './ProductFormDescriptionEditor';
 import { ProposeCategoryModal } from './ProposeCategoryModal';
 import { ImageRecognitionPanel } from './ImageRecognitionPanel';
 
+import { analyticsApi } from '../../analytics/services/analyticsApi';
 import SmartProductAiModal from '../../seller/components/SmartProductAiModal';
 import { netFromGross } from '../../../shared/utils/commission';
 
@@ -76,7 +77,17 @@ export function ProductFormModal({
   const [showCatModal, setShowCatModal] = useState(false);
   const [showAiModal, setShowAiModal] = useState(false);
   const [aiCost, setAiCost] = useState('');
+  // Ảnh có khớp tên mùa vụ gợi ý không (null: chưa nhận diện)
+  const [imageMatch, setImageMatch] = useState<boolean | null>(null);
+  const seasonalTitle = prefill?.source_idea_id ? prefill.title : undefined;
+  // Ý tưởng mùa vụ có giá: lấy làm giá gốc điền sẵn vào popup AI, AI gợi ý lại giá từ đó
+  useEffect(() => {
+    if (isOpen && prefill?.source_idea_id && prefill.price) setAiCost(String(prefill.price));
+  }, [isOpen, prefill]);
+  const [descLoading, setDescLoading] = useState(false);
+  const [descError, setDescError] = useState<string | null>(null);
   const [activeId, setActiveId] = useState('pf-images');
+
 
   useFocusFormField(formRef, isOpen, focusField, catalogSettled);
 
@@ -107,6 +118,39 @@ export function ProductFormModal({
       return;
     }
     onSubmit(buildSubmitData());
+  };
+
+  /** Viết mô tả bằng AI sau khi seller đã nhập tên, danh mục, thẻ, chất liệu, xuất xứ. */
+  const writeDescriptionAi = async () => {
+    const title = formData.title.trim();
+    if (!title || descLoading) return;
+    if (formData.description.trim() && !window.confirm('Thay mô tả đang có bằng mô tả AI viết?')) return;
+    setDescLoading(true);
+    setDescError(null);
+    try {
+      const tagNames = [...tags.filter((t) => formData.tagIds.includes(t._id)).map((t) => t.name), ...newTagNames];
+      const extra = [
+        tagNames.length ? `Thẻ tìm kiếm đã chọn: ${tagNames.join(', ')}` : '',
+        formData.location?.trim() ? `Xuất xứ: ${formData.location.trim()}` : '',
+        formData.sizes?.length ? `Kích cỡ có sẵn: ${formData.sizes.join(', ')}` : '',
+      ].filter(Boolean).join('; ');
+      const result = await analyticsApi.getSmartProductSuggestion({
+        category_id: formData.categoryId,
+        category_name: formData.category,
+        keywords: title,
+        material: (formData.materials || []).join(', '),
+        product_type: 'general',
+        description_only: true,
+        extra_attributes: extra || undefined,
+      });
+      if (result?.seo_description) patch({ description: result.seo_description });
+      else setDescError('Chưa viết được mô tả, vui lòng thử lại.');
+    } catch (err) {
+      console.error('Failed to write AI description:', err);
+      setDescError('Chưa viết được mô tả, vui lòng thử lại.');
+    } finally {
+      setDescLoading(false);
+    }
   };
 
   return (
@@ -162,6 +206,8 @@ export function ProductFormModal({
               </div>
               {/* Seller tải ảnh mà chưa nhập tên → AI đọc ảnh và điền tên sản phẩm */}
               <ImageRecognitionPanel
+                expectedTitle={seasonalTitle}
+                onMatch={setImageMatch}
                 imageUrls={[...new Set([formData.thumbnail, ...formData.images].filter(Boolean))]}
                 colors={formData.colors}
                 title={formData.title}
@@ -229,7 +275,22 @@ export function ProductFormModal({
               <ProductFormDetails formData={formData} onPatch={patch} />
             </FormSection>
 
-            <FormSection id="pf-description" title="Mô tả">
+            <FormSection
+              id="pf-description"
+              title="Mô tả"
+              description="Nhập xong các phần trên rồi bấm viết mô tả để AI dựa vào tên, thẻ, chất liệu bạn đã chọn."
+              action={
+                <button
+                  type="button"
+                  onClick={writeDescriptionAi}
+                  disabled={descLoading || !formData.title.trim()}
+                  className="flex h-9 shrink-0 cursor-pointer items-center gap-1.5 whitespace-nowrap rounded-lg border border-[#BECAB6] bg-[#EAF0E2] px-3 text-[13px] font-semibold text-[#005B00] transition-colors hover:border-[#007700] disabled:cursor-not-allowed disabled:opacity-50"
+                >
+                  {descLoading ? 'Đang viết...' : 'Viết mô tả bằng AI'}
+                </button>
+              }
+            >
+              {descError && <p className="m-0 mb-2 text-[13px] font-medium text-rose-600">{descError}</p>}
               <ProductFormDescriptionEditor value={formData.description} onChange={(description) => patch({ description })} />
             </FormSection>
           </form>
@@ -273,13 +334,18 @@ export function ProductFormModal({
           initialTitle={formData.title}
           initialMaterial={(formData.materials || []).join(', ')}
           initialCost={aiCost}
+          pinnedTitle={imageMatch === false ? undefined : seasonalTitle}
           onCostChange={setAiCost}
           commissionPercent={commissionPercent}
-          existingContent={{ title: formData.title, description: formData.description }}
+          existingContent={{
+            title: formData.title,
+            description: formData.description,
+            tags: [...tags.filter((t) => formData.tagIds.includes(t._id)).map((t) => t.name), ...newTagNames],
+            price: Number(formData.price) || 0,
+          }}
           isPod={false}
           onApplyTitle={(t) => patch({ title: t })}
           onApplyPrice={(p) => patch({ price: toNetPrice(p) })}
-          onApplyDescription={(d) => patch({ description: d })}
           onApplyMaterial={(m) => patch({ materials: mergeMaterials(formData.materials, m) })}
           onApplyTags={(tagList) => {
             tagList.forEach(t => addTag(t));

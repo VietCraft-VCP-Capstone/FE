@@ -46,7 +46,7 @@ export interface SellerKycStatusResponse {
                 recipient_name: string;
                 phone: string;
                 province_id: string;
-                district_id: string;
+                district_id?: string;
                 ward_code: string;
                 address_detail: string;
             };
@@ -103,7 +103,7 @@ export interface SubmitApplicationPayload {
             recipient_name: string;
             phone: string;
             province_id: string;
-            district_id: string;
+            district_id?: string;
             ward_code: string;
             address_detail: string;
         };

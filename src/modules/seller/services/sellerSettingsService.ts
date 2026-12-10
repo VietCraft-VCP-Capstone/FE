@@ -53,7 +53,6 @@ export const INITIAL_SELLER_SETTINGS: SellerSettingsState = {
     senderName: '',
     senderPhone: '',
     province: '',
-    district: '',
     ward: '',
     specificAddress: '',
     carriers: [

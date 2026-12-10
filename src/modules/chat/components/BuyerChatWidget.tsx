@@ -5,6 +5,7 @@ import {
   ChevronDown
 } from 'lucide-react';
 import { Link } from 'react-router-dom';
+import { debounce } from '../utils/debounce';
 import { chatService } from '../services/chatService';
 import { useChatSocket } from '../hooks/useChatSocket';
 import { ChatMessage, ConversationItem, ProductWidget, appendUniqueMessage, filterUniqueMessages } from '../types/chatTypes';
@@ -125,6 +126,9 @@ export function BuyerChatWidget({ user }: BuyerChatWidgetProps) {
       fetchConversations();
     }
 
+    // Một tin nhắn kéo theo vài sự kiện liền nhau: gộp lại, chỉ tải danh sách một lần
+    const refetch = debounce(fetchConversations, 400);
+
     const onMessageReceived = (e: any) => {
       const msg: ChatMessage = e.detail;
       const current = activeConvRef.current;
@@ -133,11 +137,11 @@ export function BuyerChatWidget({ user }: BuyerChatWidgetProps) {
         markRead(current.conversation_id);
         setTimeout(() => scrollToBottom('smooth'), 50);
       }
-      fetchConversations();
+      refetch();
     };
 
     const onUnreadUpdated = () => {
-      fetchConversations();
+      refetch();
     };
 
     const onOpenChat = async (e: any) => {
@@ -185,6 +189,7 @@ export function BuyerChatWidget({ user }: BuyerChatWidgetProps) {
     window.addEventListener('vietcraft-open-chat', onOpenChat);
 
     return () => {
+      refetch.cancel();
       window.removeEventListener('vietcraft-message-received', onMessageReceived);
       window.removeEventListener('vietcraft-chat-unread-updated', onUnreadUpdated);
       window.removeEventListener('vietcraft-open-chat', onOpenChat);

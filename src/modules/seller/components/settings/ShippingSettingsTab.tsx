@@ -83,7 +83,6 @@ export function ShippingSettingsTab({ initialData, onSave, loading = false }: Sh
     setFormData(prev => ({
       ...prev,
       province: addr.province,
-      district: addr.district,
       ward: addr.ward,
       specificAddress: addr.specificAddress
     }));
@@ -199,7 +198,6 @@ export function ShippingSettingsTab({ initialData, onSave, loading = false }: Sh
         <AddressSelector
           value={{
             province: formData.province,
-            district: formData.district,
             ward: formData.ward,
             specificAddress: formData.specificAddress,
           }}

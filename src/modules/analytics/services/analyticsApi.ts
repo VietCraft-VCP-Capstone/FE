@@ -133,6 +133,11 @@ export const analyticsApi = {
     commission_percent?: number;
     /** Chỉ tính lại giá, không viết lại tên/mô tả */
     pricing_only?: boolean;
+    /** Chỉ viết mô tả (bước cuối): AI nhận thêm dữ kiện seller đã chốt ở extra_attributes */
+    description_only?: boolean;
+    /** Lượt gợi ý đầu: chưa viết mô tả (viết ở bước cuối) */
+    skip_description?: boolean;
+    extra_attributes?: string;
   }, signal?: AbortSignal) {
     const res = await api.post(`${BASE}/product/smart-suggestion`, params, { signal });
     return res.data?.data;
@@ -246,6 +251,8 @@ export interface SmartProductSuggestionResult {
     removed: string[];
     issues: string[];
   };
+  /** Thông tin AI thấy còn thiếu để viết mô tả tốt hơn (chỉ để seller bổ sung, không đăng cho người mua) */
+  content?: { missing_info?: string[] };
   category_detected: string;
   category?: {
     resolved_id?: string;
