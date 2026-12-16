@@ -1,7 +1,6 @@
-import { useMemo, useRef, useState } from 'react';
+import { useRef, useState } from 'react';
 import { X } from 'lucide-react';
 import { ModalOverlay } from '../../../../shared/components/ModalOverlay';
-import type { HealthDraft } from '../../healthTypes';
 import type { Evidence } from '../../types/evidence';
 import { useFocusTrap } from '../../../../shared/hooks/useFocusTrap';
 import { EvidenceDrawer } from '../evidence/EvidenceDrawer';
@@ -15,15 +14,8 @@ import { ScoreHero } from './ScoreHero';
 import { TagOpportunityTable } from './TagOpportunityTable';
 import { useHealthDraft } from './useHealthDraft';
 
-const HOSTED = new RegExp(`^https://res\\.cloudinary\\.com/${import.meta.env.VITE_CLOUDINARY_CLOUD_NAME || '[^/]+'}/image/upload/.`);
-
-export function HealthDraftModal({ draft, onClose }: { draft: HealthDraft; onClose: () => void }) {
-  const { images, ...rest } = draft;
-  const unique = useMemo(() => Array.from(new Set(images.filter(Boolean))), [images]);
-  const hosted = useMemo(() => unique.filter(u => u.length <= 2048 && HOSTED.test(u) && !u.includes('..')), [unique]);
-  const urls = useMemo(() => hosted.slice(0, 8), [hosted]);
-  const skipped = unique.length - hosted.length;
-  const { state, reload } = useHealthDraft({ ...rest, image_urls: urls });
+export function HealthDraftModal({ payload, onClose }: { payload: object; onClose: () => void }) {
+  const { state, reload, skipped } = useHealthDraft(payload);
 
   const panelRef = useFocusTrap(onClose);
   const [evidence, setEvidence] = useState<Evidence | null>(null);
@@ -50,7 +42,7 @@ export function HealthDraftModal({ draft, onClose }: { draft: HealthDraft; onClo
           )}
           <InsightBlock state={state} onRetry={reload} compact>
             {data => {
-              const priceCompetitorHref = competitorPriceLink(data.search?.category ?? draft.category);
+              const priceCompetitorHref = competitorPriceLink(data.search?.category ?? data.content_snapshot?.category);
               return (
                 <div className="space-y-3">
                   <section className="grid grid-cols-1 gap-6 rounded-2xl border border-stone-200/90 bg-white p-5 sm:grid-cols-12">

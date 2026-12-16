@@ -6,7 +6,7 @@ import type { HealthStatus } from '../../types';
 import { ScoreRing } from './ScoreRing';
 import { Chip } from '../ui';
 import { coverageText, statusInfo } from './factorState';
-import { potentialGain, TOP } from './Recommendations';
+import { potentialGain, primaryRecs, TOP } from './Recommendations';
 import { ScoreBreakdown } from './ScoreBreakdown';
 import { confidenceNote } from './confidenceNote';
 
@@ -35,14 +35,14 @@ export function ScoreHero({ data }: { data: ListingHealth }) {
   const note = confidenceNote(data);
   const blockers = data.blockers ?? [];
   const gain = potentialGain(data);
-  const todoCount = Math.min(TOP, data.recommendations?.length ?? 0);
+  const todoCount = Math.min(TOP, primaryRecs(data).length);
   return (
     <div className="flex h-full flex-col items-center text-center">
-      <p className="m-0 mb-3 text-xs font-semibold text-stone-500">Độ hoàn thiện trang sản phẩm</p>
-      <ScoreRing score={data.score} size={140} />
+      <p className="m-0 mb-3 text-xs font-semibold text-stone-500">Độ hoàn thiện tin đăng</p>
+      <ScoreRing score={data.score} status={status} size={140} />
       <div className="mt-3 flex flex-wrap items-center justify-center gap-2">
         <Chip tone={info.tone}>{info.label}</Chip>
-        {status && status !== 'good' && <span className="text-xs text-stone-500">Tốt từ 80 điểm</span>}
+        {status && status !== 'good' && <span className="text-xs text-stone-500">Tốt khi từ 80 điểm</span>}
       </div>
       {coverage && coverage.evaluated < coverage.total && <p className="m-0 mt-1.5 text-xs text-stone-500">{coverageText(coverage)}</p>}
       {note && <p className="m-0 mt-1.5 max-w-xs text-xs leading-snug text-amber-700">{note}</p>}

@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { analyticsApi, type QueryParams } from '../services/analyticsApi';
 import type { InsightMeta, InsightViewer } from '../types';
+import { errorText } from './errorText';
 
 /**
  * Trạng thái một khối số liệu. Mỗi nhánh là một màn hình khác nhau — KHÔNG gộp
@@ -11,7 +12,7 @@ export type InsightState<T> =
   /** status ok hoặc partial. partial thì meta.reason nói vì sao độ tin cậy thấp. */
   | { kind: 'ready'; data: T; meta: InsightMeta; viewer?: InsightViewer }
   /** Đã tính, nhưng shop này chưa đủ dữ liệu. data là null, KHÔNG phải 0. */
-  | { kind: 'insufficient'; reason: string; meta: InsightMeta; viewer?: InsightViewer }
+  | { kind: 'insufficient'; reason: string; meta: InsightMeta; viewer?: InsightViewer; data?: T }
   /** Job đêm chưa chạy lần nào cho bảng này (503 mart_not_ready). */
   | { kind: 'not_ready'; collection: string }
   /** Người bán chưa có gian hàng (409 shop_required). */
@@ -51,7 +52,7 @@ export function toState<T>(err: any): InsightState<T> {
   }
   if (status === 429) return { kind: 'error', message: typeof body.message === 'string' ? body.message : RATE_LIMITED };
   if (status === 400 && (body.field ?? body.detail?.field) === 'date') return { kind: 'error', message: BAD_DATE };
-  return { kind: 'error', message: typeof body.error === 'string' ? body.error : 'Không đọc được số liệu.' };
+  return { kind: 'error', message: errorText(body) };
 }
 
 /**
@@ -99,7 +100,7 @@ export function useInsight<T>(path: string | null, params?: QueryParams, opts?: 
       .then(res => {
         const value: InsightState<T> =
           res.meta?.status === 'insufficient_data' || res.data === null
-            ? { kind: 'insufficient', reason: res.meta?.reason || 'Chưa đủ dữ liệu để tính.', meta: res.meta, viewer: res.viewer }
+            ? { kind: 'insufficient', reason: res.meta?.reason || 'Chưa đủ dữ liệu để tính.', meta: res.meta, viewer: res.viewer, ...(res.data ? { data: res.data as T } : {}) }
             : { kind: 'ready', data: res.data as T, meta: res.meta, viewer: res.viewer };
         // Không lưu cache cứng cho seasonal để phản hồi ngay khi có đơn mới
         if (value.kind === 'ready' && !isNoCachePath) {
@@ -113,7 +114,10 @@ export function useInsight<T>(path: string | null, params?: QueryParams, opts?: 
         setRefreshing(false);
         // SRS 3.9: lỗi tải phải được ghi ra console.
         console.error(`[analytics] ${path}`, err);
-        setState(toState<T>(err));
+        const next = toState<T>(err);
+        const transient = next.kind === 'error' || next.kind === 'unavailable';
+        if (keepPrevious && transient && stateRef.current.kind === 'ready') return;
+        setState(next);
       });
     return () => controller.abort();
   }, [path, key, nonce, keepPrevious]);

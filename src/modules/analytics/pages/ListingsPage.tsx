@@ -53,6 +53,9 @@ function toRows(items: ListingHealthList['items']): HealthRow[] {
       top_todo: action.text,
       top_field: action.field,
       issue_fields: issueCodes(i),
+      stale: Boolean(i.stale),
+      priority: i.priority ?? 0,
+      views_30d: i.sales.views_30d,
     };
   });
 }
@@ -81,7 +84,7 @@ export function ListingsPage() {
       <InsightPage
         title="Tối ưu sản phẩm"
         info={ABOUT}
-        question={view === 'ranking' ? 'Xếp hạng theo mục sản phẩm trong shop và vị thế so với toàn sàn.' : 'Trang sản phẩm nào còn thiếu ảnh rõ, từ khoá khách hay tìm hoặc mô tả, và nên sửa gì trước. Cách cộng điểm học từ dữ liệu mua hàng (Tiki và bộ mô phỏng); AI còn xem ảnh để bắt ảnh trùng, ảnh có vẻ không đúng sản phẩm, và đoán chất liệu từ mô tả.'}
+        question={view === 'ranking' ? 'Xếp hạng theo mục sản phẩm trong shop và vị thế so với toàn sàn.' : 'Sản phẩm nào còn thiếu ảnh, mô tả hoặc tag, và nên sửa gì trước.'}
       >
         <Tabs
           activeKey={view}
@@ -92,7 +95,7 @@ export function ListingsPage() {
               label: (
                 <span className="flex items-center gap-1.5 font-semibold text-xs py-0.5">
                   <Sparkles size={13} className="text-[#007700]" />
-                  <span>Độ hoàn thiện trang sản phẩm (Health Score)</span>
+                  <span>Độ hoàn thiện tin đăng</span>
                 </span>
               ),
             },

@@ -45,10 +45,10 @@ function Compare({ data }: { data: ListingConversion }) {
   );
 }
 
-export function FunnelCard({ data }: { data: ListingConversion }) {
+export function FunnelCard({ data, hideCompare }: { data: ListingConversion; hideCompare?: boolean }) {
   return (
     <InsightCard title="Hành trình khách mua" description={`Từ ${dateRange(data.window.from, data.window.to)}.`}>
-      <div className="grid grid-cols-1 gap-4 xl:grid-cols-[minmax(0,1fr)_280px]">
+      <div className={`grid grid-cols-1 gap-4 ${hideCompare ? '' : 'xl:grid-cols-[minmax(0,1fr)_280px]'}`}>
         <FunnelFlow
           stages={[
             { label: 'Người xem', value: data.funnel.views, icon: <Eye size={15} /> },
@@ -58,7 +58,7 @@ export function FunnelCard({ data }: { data: ListingConversion }) {
           rates={[data.view_to_cart_pct, data.cart_to_order_pct]}
           weakest={data.weakest_step ? BUOC_YEU[data.weakest_step] : null}
         />
-        <Compare data={data} />
+        {!hideCompare && <Compare data={data} />}
       </div>
       {data.tips.length > 0 && (
         <ul className="m-0 mt-4 list-none space-y-2 p-0">

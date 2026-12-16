@@ -1,4 +1,5 @@
 import api from '../../../infrastructure/api/interceptors';
+import { invalidateInsights } from '../hooks/useInsight';
 
 /** Kỳ dịp của kế hoạch mùa vụ: mã dịp + năm của ngày lễ (BE lưu theo collection seasonal_plans). */
 export interface SeasonalPlanRef {
@@ -36,7 +37,7 @@ export function seasonalSaveError(err: unknown, fallback: string): string {
 }
 import type { HealthStatus, InsightContext, InsightEnvelope, SeasonalIdeaSnapshot, ShopSearchResult } from '../types';
 import type { ListingHealthList } from '../healthTypes';
-import type { FeedbackVerdict, HealthDraftBody, HealthPreview, ListingHealth, PreviewInputs } from '../healthTypes';
+import type { FeedbackVerdict, ListingHealth, WhatIfChanges, WhatIfResult } from '../healthTypes';
 
 /**
  * Gọi 16 tính năng phân tích qua cổng BE /api/seller/analytics.
@@ -76,12 +77,6 @@ export const analyticsApi = {
     return res.data;
   },
 
-  /** F29 · chấm thử điểm với giá trị giả định. Chỉ gửi lever người bán đã chỉnh. */
-  async healthPreview(productId: string, body: PreviewInputs, signal?: AbortSignal): Promise<InsightEnvelope<HealthPreview>> {
-    const res = await api.post(`${BASE}/listings/${productId}/health/preview`, body, { signal });
-    return res.data;
-  },
-
   async recordHealthAction(productId: string, body: { recommendation_id: string; action: 'open' | 'apply' | 'dismiss'; kind?: string }): Promise<void> {
     await api.post(`${BASE}/listings/${productId}/health/actions`, body);
   },
@@ -91,11 +86,17 @@ export const analyticsApi = {
     if (res.data?.meta?.status !== 'ok' || res.data?.data == null) {
       throw new Error(`healthFeedback: ${res.data?.meta?.status ?? 'no status'}`);
     }
+    invalidateInsights('/listings');
   },
 
-  async healthDraft(body: HealthDraftBody, signal?: AbortSignal): Promise<InsightEnvelope<ListingHealth>> {
+  async healthDraft(body: object, signal?: AbortSignal): Promise<InsightEnvelope<ListingHealth> & { skipped_images?: number }> {
     const res = await api.post(`${BASE}/listings/health/draft`, body, { signal });
     return res.data;
+  },
+
+  async whatIf(id: string, changes: WhatIfChanges, signal?: AbortSignal): Promise<WhatIfResult | null> {
+    const res = await api.post(`${BASE}/listings/${id}/health/whatif`, changes, { signal });
+    return res.data.data ?? null;
   },
 
   async trackCompetitor(shopId: string) {
@@ -211,12 +212,14 @@ export const analyticsApi = {
   /** Gắn thẻ từ khóa cơ hội trực tiếp vào các sản phẩm của shop */
   async attachSeasonalTag(tag: string, productIds: string[]): Promise<{ success: boolean; modified_count: number }> {
     const res = await api.post(`${BASE}/forecast/seasonal/attach-tag`, { tag, product_ids: productIds });
+    invalidateInsights('/listings');
     return res.data;
   },
 
   /** Gắn thẻ từ khóa cơ hội trực tiếp vào 1 sản phẩm (F29) */
   async attachListingTag(productId: string, tag: string): Promise<{ success: boolean; modified_count: number }> {
     const res = await api.post(`${BASE}/listings/${productId}/attach-tag`, { tag });
+    invalidateInsights('/listings');
     return res.data;
   },
 

@@ -4,23 +4,6 @@ export type HealthAxes = Partial<Record<HealthAxis, number | null>>;
 
 export type HealthFactorKey = HealthAxis;
 
-export type PreviewLever = 'n_images' | 'description_length' | 'n_tags' | 'price';
-
-export type PreviewInputs = Partial<Record<PreviewLever, number>>;
-
-export interface HealthPreview {
-  product_id: string;
-  score: number | null;
-  status: HealthStatus | null;
-  axes: HealthAxes;
-  axes_missing: string[];
-  current_score: number | null;
-  delta_vs_current: number | null;
-  inputs: Record<PreviewLever, number | null>;
-  current_inputs: Record<PreviewLever, number | null>;
-  ignored: PreviewLever[];
-}
-
 export interface ListingHealthItem {
   product_id: string;
   title: string;
@@ -38,6 +21,8 @@ export interface ListingHealthItem {
   warnings: HealthTodo[];
   tags: { name: string; pending: boolean }[];
   sales: ListingSales;
+  stale?: boolean;
+  priority?: number;
 }
 
 export interface ListingSales {
@@ -64,6 +49,9 @@ export interface HealthRow {
   top_todo: string | null;
   top_field: string | null;
   issue_fields: string[];
+  stale?: boolean;
+  priority: number;
+  views_30d: number;
 }
 
 export interface HealthItem {
@@ -203,8 +191,34 @@ export interface HealthRecommendation {
   effort: number;
   gain_points: number;
   method: HealthMethod;
-  evidence: Record<string, unknown>;
+  primary?: boolean;
+  whatif?: WhatIfChanges;
+  evidence: RecommendationEvidence;
 }
+
+export interface WhatIfChanges {
+  images_add?: number;
+  words_add?: number;
+  tags_fill?: boolean;
+  add_size?: boolean;
+  add_material?: boolean;
+  fix_not_title?: boolean;
+}
+
+export interface WhatIfResult {
+  score: number;
+  status: HealthStatus;
+  delta: number;
+  estimate: string[];
+  factors: { key: string; sub_score: number | null }[];
+}
+
+export type RecommendationEvidence = Record<string, unknown> & {
+  current_value?: number | boolean;
+  target?: number;
+  unit?: string;
+  basis_n?: number | null;
+};
 
 export interface ContentSnapshot {
   title: string;
@@ -214,6 +228,8 @@ export interface ContentSnapshot {
   has_size: boolean;
   materials: string[];
   price: number | null;
+  category?: string | null;
+  product_type?: string | null;
 }
 
 export interface SearchQueryInsight {
@@ -258,15 +274,3 @@ export interface ListingImpact {
   views_per_day: { pre: number; post: number; control_pre: number; control_post: number; did: number } | null;
   cart_rate: { pre: number | null; post: number | null; post_ci: [number, number] | null } | null;
 }
-
-export interface HealthDraftBody {
-  title: string;
-  description: string;
-  tags: string[];
-  materials: string[];
-  category: string;
-  price?: number;
-  image_urls: string[];
-}
-
-export type HealthDraft = Omit<HealthDraftBody, 'image_urls'> & { images: string[] };
