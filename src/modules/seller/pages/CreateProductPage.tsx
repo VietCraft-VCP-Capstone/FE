@@ -313,12 +313,7 @@ export function CreateProductPage() {
         else submit();
     };
 
-    const submit = async () => {
-        for (const s of [1, 2, 3, 4]) {
-            const err = stepError(s);
-            if (err) { setError(err); setStep(s); return; }
-        }
-        setSaving(true); setError('');
+    const buildPayload = () => {
         const variants = Object.entries(selectedVariants).filter(([, v]) => v.on).map(([sku, v]) => ({
             sku, color: v.color, size: v.size,
             base_cost: Number(v.base_cost) || undefined,
@@ -341,20 +336,28 @@ export function CreateProductPage() {
         const newTagNames = selectedTags.filter(st =>
             !availableTags.some((t: any) => (t.name || '').trim().toLowerCase() === st.trim().toLowerCase()));
         const sourceIdeaId = searchParams.get('source_idea_id') || undefined;
+        return {
+            title, description, categoryId, tagIds, newTagNames, materials,
+            blankId: blank._id,
+            printerId: blank.printer_id,
+            printerName: blank.printer_name,
+            images: finalImages,
+            thumbnail: coverImage || finalImages[0],
+            colorImages,
+            variants,
+            designPlacements: designPlacements(),
+            ...(sourceIdeaId ? { source_idea_id: sourceIdeaId } : {}),
+        };
+    };
 
+    const submit = async () => {
+        for (const s of [1, 2, 3, 4]) {
+            const err = stepError(s);
+            if (err) { setError(err); setStep(s); return; }
+        }
+        setSaving(true); setError('');
         try {
-            await productsService.create({
-                title, description, categoryId, tagIds, newTagNames, materials,
-                blankId: blank._id,
-                printerId: blank.printer_id,
-                printerName: blank.printer_name,
-                images: finalImages,
-                thumbnail: coverImage || finalImages[0],
-                colorImages,
-                variants,
-                designPlacements: designPlacements(),
-                ...(sourceIdeaId ? { source_idea_id: sourceIdeaId } : {}),
-            });
+            await productsService.create(buildPayload());
             submittedRef.current = true;
             clearDraft();
             navigate('/seller/products');
@@ -497,6 +500,7 @@ export function CreateProductPage() {
                         selectedImages={selectedImages}
                         coverImage={coverImage}
                         commissionPercent={commissionPercent}
+                        buildPayload={buildPayload}
                     />
                 )}
             </div>

@@ -2,16 +2,20 @@ import { useState } from 'react';
 import { Sparkles } from 'lucide-react';
 import { MaterialInput } from '../../../product/components/MaterialInput';
 import { HealthDraftModal } from '../../../analytics/components/health/HealthDraftModal';
-import { previewDraft, type DraftSource } from './previewDraft';
 
-export function HealthPreviewSection({ source, onMaterialsChange }: { source: DraftSource; onMaterialsChange: (v: string[]) => void }) {
+export function HealthPreviewSection({ title, materials, buildPayload, onMaterialsChange }: {
+    title: string;
+    materials: string[];
+    buildPayload: () => object;
+    onMaterialsChange: (v: string[]) => void;
+}) {
     const [open, setOpen] = useState(false);
-    const hasTitle = !!source.title.trim();
+    const hasTitle = !!title.trim();
 
     return (
         <>
             <div className="md:col-span-2">
-                <MaterialInput value={source.materials} onChange={onMaterialsChange} />
+                <MaterialInput value={materials} onChange={onMaterialsChange} />
             </div>
 
             <div className="md:col-span-2 flex flex-wrap items-center gap-3">
@@ -28,7 +32,7 @@ export function HealthPreviewSection({ source, onMaterialsChange }: { source: Dr
                 </span>
             </div>
 
-            {open && <HealthDraftModal onClose={() => setOpen(false)} draft={previewDraft(source)} />}
+            {open && <HealthDraftModal onClose={() => setOpen(false)} payload={buildPayload()} />}
         </>
     );
 }

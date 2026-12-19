@@ -4,7 +4,7 @@ import { ProductItem, ProductFormData, ProductFilterState } from '../types/produ
 import { productsService } from '../services/productsService';
 import { getApiErrorMessage } from '../../../infrastructure/api/interceptors';
 import { ProductFilterBar } from '../components/ProductFilterBar';
-import { ProductTable } from '../components/ProductTable';
+import { ProductTable, type ProductHealth } from '../components/ProductTable';
 import { ProductFormModal } from '../components/ProductFormModal';
 import { ProductDetailModal } from '../components/ProductDetailModal';
 import { ProductDeleteModal } from '../components/ProductDeleteModal';
@@ -35,7 +35,7 @@ export function ProductListingPage() {
   const [loading, setLoading] = useState(true);
   const [filter, setFilter] = useState<ProductFilterState>(INITIAL_FILTER);
   const [selectedIds, setSelectedIds] = useState<string[]>([]);
-  const [health, setHealth] = useState<Map<string, number | null>>(new Map());
+  const [health, setHealth] = useState<Map<string, ProductHealth>>(new Map());
 
   // Modal States
   const [isFormOpen, setIsFormOpen] = useState(false);
@@ -134,7 +134,7 @@ export function ProductListingPage() {
   useEffect(() => {
     analyticsApi
       .listingsHealth()
-      .then(res => setHealth(new Map((res.data?.items ?? []).map(i => [i.product_id, i.score] as const))))
+      .then(res => setHealth(new Map((res.data?.items ?? []).map(i => [i.product_id, { score: i.score, status: i.status }] as const))))
       .catch(() => setHealth(new Map()));
   }, []);
 

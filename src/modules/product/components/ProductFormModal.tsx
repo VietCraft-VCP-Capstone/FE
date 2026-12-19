@@ -6,6 +6,7 @@ import { ProductFormNav } from './form/ProductFormNav';
 import { ProductFormPricing } from './form/ProductFormPricing';
 import { ProductFormPreview } from './form/ProductFormPreview';
 import { ProductFormDetails } from './form/ProductFormDetails';
+import { HealthCheckButton } from './form/HealthCheckButton';
 import { ModalOverlay } from '../../../shared/components/ModalOverlay';
 import { ProductItem, ProductFormData } from '../types/product';
 import { useProductFormState } from '../hooks/useProductFormState';
@@ -308,6 +309,9 @@ export function ProductFormModal({
             >
               Hủy bỏ
             </button>
+            {!isEdit && (
+              <HealthCheckButton title={formData.title} buildPayload={buildSubmitData} />
+            )}
             <button
               type="submit"
               form="product-form"

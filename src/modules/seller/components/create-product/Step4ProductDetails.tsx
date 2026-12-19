@@ -28,6 +28,7 @@ interface Step4Props {
     coverImage?: string;
     /** % hoa hồng sàn. null = chưa tải được, khi đó không hiện giá niêm yết dự kiến. */
     commissionPercent: number | null;
+    buildPayload: () => object;
 }
 
 export function Step4ProductDetails({
@@ -44,6 +45,7 @@ export function Step4ProductDetails({
     selectedImages = [],
     coverImage = '',
     commissionPercent,
+    buildPayload,
 }: Step4Props) {
     const [isAiModalOpen, setIsAiModalOpen] = useState(false);
     // Giá phôi xưởng in khai báo nằm ở variations[].base_cost (trước đây đọc nhầm print_cost_vnd/price → 0,
@@ -268,7 +270,9 @@ export function Step4ProductDetails({
                     </div>
 
                     <HealthPreviewSection
-                        source={{ title, description, categories, categoryId, tags: selectedTags, materials, images: selectedImages, blank, selectedVariants, commissionPercent }}
+                        title={title}
+                        materials={materials}
+                        buildPayload={buildPayload}
                         onMaterialsChange={setMaterials}
                     />
                 </div>

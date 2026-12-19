@@ -3,7 +3,10 @@ import { ProductImage } from './ProductImage';
 import { Link } from 'react-router-dom';
 import { BarChart2, Pencil, Trash2, PackageOpen, MapPin, Info } from 'lucide-react';
 import { Tooltip } from 'antd';
-import { healthTier } from '../../analytics/components/health/tier';
+import { statusTier } from '../../analytics/components/health/tier';
+import type { HealthStatus } from '../../analytics/types';
+
+export type ProductHealth = { score: number | null; status: HealthStatus | null };
 import { INSIGHTS_ROOT } from '../../analytics/nav';
 import { scoreText } from '../../analytics/format';
 
@@ -16,7 +19,7 @@ interface ProductTableProps {
   onEdit: (product: ProductItem) => void;
   onDelete: (product: ProductItem) => void;
   loading?: boolean;
-  health?: Map<string, number | null>;
+  health?: Map<string, ProductHealth>;
 }
 
 export function ProductTable({
@@ -207,7 +210,8 @@ export function ProductTable({
               const skuDisplay = product.sku || `VC-${(product.category || 'VC').substring(0, 2).toUpperCase()}-${String(product.id || index + 101).slice(-3)}`;
               const stockDisplay = product.stock !== undefined && product.stock !== null ? product.stock : 20;
               const productColors = getProductColors(product);
-              const score = health?.get(product.id) ?? null;
+              const score = health?.get(product.id)?.score ?? null;
+              const healthStatus = health?.get(product.id)?.status ?? null;
 
               return (
                 <tr
@@ -294,7 +298,7 @@ export function ProductTable({
                         <span className="inline-flex items-center text-xs text-stone-400 font-medium">Chưa có</span>
                       </Tooltip>
                     ) : (() => {
-                      const tier = healthTier(score);
+                      const tier = statusTier(healthStatus, score);
                       const badgeStyle =
                         tier.tone === 'good'
                           ? 'bg-[#EAF0E2] text-[#007700] border-[#BECAB6]'
