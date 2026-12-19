@@ -125,8 +125,61 @@ export interface ListingConversion {
   category_id: string | null;
   cr_index: number | null;
   weakest_step: 'view_to_cart' | 'cart_to_order' | null;
-  tips: { issue: string; action: string }[];
+  tips: { issue: string; action: string; basis: string }[];
   window: { from: string; to: string };
+  market?: MarketAssessment;
+  diagnosis?: SalesDiagnosis;
+  mode?: SourceMode;
+}
+
+export type MarketState = 'new' | 'no_benchmark' | 'low_data' | 'low_exposure' | 'low_conversion' | 'normal' | 'strong';
+
+export interface MarketAssessment {
+  state: MarketState;
+  views: number;
+  carts: number;
+  orders: number;
+  age_days: number;
+  window_days: number;
+  views_per_day: number;
+  exposure_pct: number | null;
+  min_views: number;
+  rate: number | null;
+  rate_low: number;
+  rate_high: number;
+  category: { v2o: number | null; v2c: number | null; c2o: number | null };
+  peers: number;
+  weak_step: 'view_to_cart' | 'cart_to_order' | null;
+  weak_step_confident: boolean;
+  scope_level?: 'category' | 'group' | 'all';
+  scope_label?: string;
+  opportunity?: boolean;
+}
+
+export interface DiagnosisAction {
+  title: string;
+  why: string;
+  field: string | null;
+  source: 'f28' | 'f29' | 'peers';
+  gain_points?: number;
+}
+
+export interface Verdict {
+  tone: 'good' | 'neutral' | 'warn' | 'bad';
+  title: string;
+  advice: string;
+  listing_ok?: boolean | null;
+}
+
+export interface SalesDiagnosis {
+  verdict?: Verdict;
+  state: MarketState;
+  headline: string;
+  not_bad_signal: boolean;
+  cause: 'none' | 'wait' | 'visibility' | 'listing' | 'not_listing' | 'checkout' | 'unknown' | 'opportunity';
+  note?: string;
+  actions: DiagnosisAction[];
+  strengths: string[];
 }
 
 /* ------------------------------------------------------------ F29 -------- */

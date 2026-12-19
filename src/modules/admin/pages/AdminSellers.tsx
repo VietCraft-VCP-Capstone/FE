@@ -444,7 +444,7 @@ export function AdminSellers() {
                                     <div>Tên gian hàng: <strong className="text-admin-ink">{detailData.shop_info?.shop_name}</strong></div>
                                     <div>Danh mục: <span>{detailData.shop_info?.main_category}</span></div>
                                     <div className="col-span-2">
-                                        Địa chỉ lấy hàng: <span>{detailData.shop_info?.pickup_address?.address_detail}, {detailData.shop_info?.pickup_address?.ward_code}, {detailData.shop_info?.pickup_address?.district_id}, {detailData.shop_info?.pickup_address?.province_id}</span>
+                                        Địa chỉ lấy hàng: <span>{detailData.shop_info?.pickup_address?.address_detail}, {detailData.shop_info?.pickup_address?.ward_code}, {detailData.shop_info?.pickup_address?.province_id}</span>
                                     </div>
                                     <div className="col-span-2 border-t border-admin-line pt-2">
                                         Ngân hàng: <strong className="text-admin-ink">{detailData.bank_info?.bank_name}</strong>

@@ -6,7 +6,8 @@ export interface Address {
     phone: string;
     address_detail: string;
     province_id: string;
-    district_id: string;
+    district_id?: string; // không còn dùng sau sáp nhập, chỉ còn ở dữ liệu cũ
+    needs_update?: boolean; // địa chỉ cũ chưa ánh xạ được sang đơn vị hành chính mới
     ward_code: string;
     is_default: boolean;
 }

@@ -168,6 +168,7 @@ export function BuyerCheckoutPage() {
 
   const blockReason = (() => {
     if (addresses !== null && !address) return 'Thêm địa chỉ nhận hàng để đặt đơn.';
+    if (address && (address.needs_update || !address.ward_code)) return 'Địa chỉ giao hàng cần chọn lại theo đơn vị hành chính mới (từ 01/07/2025). Vui lòng đổi hoặc sửa địa chỉ.';
     if (quoteError) return quoteError;
     return '';
   })();
@@ -191,7 +192,6 @@ export function BuyerCheckoutPage() {
           phone: address.phone,
           address_detail: address.address_detail,
           province_id: address.province_id,
-          district_id: address.district_id,
           ward_code: address.ward_code,
         },
         couponCode: codes.PRODUCT,

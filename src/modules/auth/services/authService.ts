@@ -1,6 +1,14 @@
 import api from '../../../infrastructure/api/interceptors';
 
 export const authService = {
+    /** Thu hồi token phía máy chủ. Lỗi mạng không chặn việc đăng xuất ở trình duyệt. */
+    logout: async () => {
+        try {
+            await api.post('/auth/logout');
+        } catch {
+            // token đã hết hạn/không hợp lệ: không cần làm gì thêm
+        }
+    },
     login: async (credentials: any) => {
         const res = await api.post('/auth/login', credentials);
         return res.data;

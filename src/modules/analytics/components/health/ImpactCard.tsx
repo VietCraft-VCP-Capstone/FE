@@ -8,6 +8,7 @@ const LIMIT = 'Đây là so sánh trước/sau, không chứng minh nhân quả.
 
 const FIELD_LABEL: Record<string, string> = {
   title: 'tên', tags: 'tag', n_images: 'ảnh', desc_words: 'mô tả', has_size: 'size', materials: 'chất liệu', price: 'giá',
+  category: 'danh mục', product_type: 'loại sản phẩm',
 };
 
 function statusText(d: ListingImpact): string {

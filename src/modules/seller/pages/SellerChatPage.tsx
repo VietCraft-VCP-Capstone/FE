@@ -4,6 +4,7 @@ import {
   Search, Send, RotateCcw, Tag, Paperclip, Image as ImageIcon,
   Bold, Italic, List, CheckCheck, MessageSquare
 } from 'lucide-react';
+import { debounce } from '../../chat/utils/debounce';
 import { chatService } from '../../chat/services/chatService';
 import { useSocket } from '../../../infrastructure/websocket/useSocket';
 import { ChatMessage, ConversationItem, ProductWidget, appendUniqueMessage, filterUniqueMessages } from '../../chat/types/chatTypes';
@@ -126,6 +127,9 @@ export function SellerChatPage() {
   useEffect(() => {
     fetchConversations();
 
+    // Một tin nhắn kéo theo vài sự kiện liền nhau: gộp lại, chỉ tải danh sách một lần
+    const refetch = debounce(fetchConversations, 400);
+
     const onMessageReceived = (e: any) => {
       const msg: ChatMessage = e.detail;
       const current = activeConvRef.current;
@@ -134,17 +138,18 @@ export function SellerChatPage() {
         markRead(current.conversation_id);
         setTimeout(() => scrollToBottom('smooth'), 50);
       }
-      fetchConversations();
+      refetch();
     };
 
     const onUnreadUpdated = () => {
-      fetchConversations();
+      refetch();
     };
 
     window.addEventListener('vietcraft-message-received', onMessageReceived);
     window.addEventListener('vietcraft-chat-unread-updated', onUnreadUpdated);
 
     return () => {
+      refetch.cancel();
       window.removeEventListener('vietcraft-message-received', onMessageReceived);
       window.removeEventListener('vietcraft-chat-unread-updated', onUnreadUpdated);
     };

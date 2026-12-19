@@ -79,9 +79,6 @@ export function SellerLayout({ children, user, onLogout, groups }: SellerLayoutP
   const menuRef = useRef<HTMLDivElement>(null);
   const handleLogout = () => { onLogout(); navigate('/login'); };
 
-  // Khởi tạo kết nối WebSocket cho toàn bộ Seller portal
-  useSocket();
-
   useEffect(() => {
     chatService.getUnreadCount()
       .then(c => setUnreadChatCount(c))
@@ -108,7 +105,6 @@ export function SellerLayout({ children, user, onLogout, groups }: SellerLayoutP
     };
 
     window.addEventListener('vietcraft-chat-unread-updated', onUnreadUpdate);
-    window.addEventListener('vietcraft-message-received', onUnreadUpdate);
     window.addEventListener('vietcraft-notification-unread-updated', onNotifUpdate);
     window.addEventListener('vietcraft-notification-received', onNotifUpdate);
 
@@ -121,7 +117,6 @@ export function SellerLayout({ children, user, onLogout, groups }: SellerLayoutP
       document.documentElement.style.overflow = prevHtmlOverflow;
       document.body.style.overflow = prevBodyOverflow;
       window.removeEventListener('vietcraft-chat-unread-updated', onUnreadUpdate);
-      window.removeEventListener('vietcraft-message-received', onUnreadUpdate);
       window.removeEventListener('vietcraft-notification-unread-updated', onNotifUpdate);
       window.removeEventListener('vietcraft-notification-received', onNotifUpdate);
     };

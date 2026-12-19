@@ -30,7 +30,23 @@ async function imageUrlToDataUrl(url: string, maxSide = 1024): Promise<string> {
   return canvas.toDataURL('image/jpeg', 0.85);
 }
 
+const STOP = new Set(["cho","va","cua","voi","phong","cach","mau","thiet","ke","moi","dep","nam","nu","combo","bo"]);
+const words = (s: string) => s.normalize("NFD").replace(/[̀-ͯ]/g, "").replace(/đ/gi, "d").toLowerCase()
+  .split(/[^a-z0-9]+/).filter(w => w.length >= 2 && !STOP.has(w));
+
+/** Ảnh có khớp tên mùa vụ gợi ý không: tên AI đọc từ ảnh và tên gợi ý chung từ 2 từ khoá trở lên (1 nếu tên AI rất ngắn). */
+export function imageMatchesTitle(expected: string, r: { product_name: string; product_type?: string }): boolean {
+  const exp = new Set(words(expected));
+  const got = new Set(words(`${r.product_name} ${r.product_type || ""}`));
+  let shared = 0;
+  got.forEach(w => { if (exp.has(w)) shared++; });
+  return shared >= Math.min(2, got.size);
+}
+
 interface Props {
+  /** Tên do kế hoạch mùa vụ gợi ý: ảnh AI đọc ra lệch tên này thì cảnh báo */
+  expectedTitle?: string;
+  onMatch?: (ok: boolean | null) => void;
   imageUrls: string[];              // ảnh bìa trước, tối đa 6 ảnh được gửi đi
   colors: ProductColorVariant[];
   title: string;
@@ -44,7 +60,7 @@ interface Props {
  * Nhận diện sản phẩm từ ảnh: seller tải ảnh đầu tiên mà chưa nhập tên → AI tự đọc ảnh và điền tên
  * (và danh mục nếu chưa chọn). Chất liệu/màu chỉ gợi ý để seller bấm thêm — AI nhìn ảnh không chắc bằng seller.
  */
-export function ImageRecognitionPanel({ imageUrls, colors, title, categoryId, categories, materials, onApply }: Props) {
+export function ImageRecognitionPanel({ expectedTitle, onMatch, imageUrls, colors, title, categoryId, categories, materials, onApply }: Props) {
   const imageUrl = imageUrls[0] || '';
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -79,6 +95,7 @@ export function ImageRecognitionPanel({ imageUrls, colors, title, categoryId, ca
       const r = await analyticsApi.recognizeProductImage(dataUrls);
       if (myRun !== runId.current) return;   // ảnh đã đổi trong lúc chờ → bỏ kết quả cũ
       setResult(r);
+      onMatch?.(expectedTitle && r.is_product ? imageMatchesTitle(expectedTitle, r) : null);
       if (r.is_product) {
         // Chỉ điền ô còn trống / mặc định / do chính AI điền lần trước — không ghi đè thứ seller đã nhập
         const can = replaceable();
@@ -119,6 +136,7 @@ export function ImageRecognitionPanel({ imageUrls, colors, title, categoryId, ca
 
   if (!imageUrl) return null;
   const cat = findCategory(result?.category);
+  const mismatch = !!expectedTitle && !!result?.is_product && !imageMatchesTitle(expectedTitle, result);
   const newMaterials = (result?.materials || []).filter(m => !materials.some(x => x.toLowerCase() === m.toLowerCase()));
 
   return (
@@ -174,7 +192,13 @@ export function ImageRecognitionPanel({ imageUrls, colors, title, categoryId, ca
             )}
           </div>
           {autoFilled.length > 0 && <p className="text-emerald-800">Đã tự điền {autoFilled.join(', ')} từ ảnh — bạn có thể sửa lại.</p>}
+          {mismatch && (
+            <p className="rounded-md border border-amber-300 bg-amber-50 px-2 py-1 font-semibold text-amber-800">
+              Ảnh có vẻ không khớp với tên kế hoạch mùa vụ gợi ý ("{expectedTitle}"). Hãy đổi ảnh hoặc sửa tên cho đúng sản phẩm.
+            </p>
+          )}
           {result.confidence === 'low' && <p className="text-amber-700">AI chưa chắc chắn, hãy kiểm tra lại tên trước khi đăng.</p>}
+          {result.brand && <p className="text-amber-700">Ảnh có thương hiệu {result.brand}: tên gợi ý không dùng tên hãng. Chỉ ghi hãng khi bạn có chứng từ hàng chính hãng.</p>}
         </div>
       ) : (
         <p className="text-amber-800">Ảnh này có vẻ không phải ảnh sản phẩm — hãy dùng ảnh chụp rõ sản phẩm làm ảnh bìa.</p>

@@ -15,6 +15,7 @@ import { ConfirmModal } from '../../../shared/components/ConfirmModal';
 import { useToast } from '../../../shared/components/Toast';
 import { productsService } from '../../product/services/productsService';
 import type { CatalogOption } from '../../product/types/product';
+import { fetchProvinces, fetchWards, findByName, matchOsmAddress } from '../../../shared/utils/vnAddress';
 
 function normalizeName(str: string) {
     if (!str) return '';
@@ -376,7 +377,6 @@ export function SellerRegisterPage() {
     const [pickupPhone, setPickupPhone] = useState('');
     const [pickupPhoneError, setPickupPhoneError] = useState<string | null>(null);
     const [province, setProvince] = useState('');
-    const [district, setDistrict] = useState('');
     const [ward, setWard] = useState('');
     const [specificAddress, setSpecificAddress] = useState('');
 
@@ -418,15 +418,12 @@ export function SellerRegisterPage() {
     };
 
     const [provinces, setProvinces] = useState<AddressOption[]>([]);
-    const [districts, setDistricts] = useState<AddressOption[]>([]);
     const [wards, setWards] = useState<AddressOption[]>([]);
 
     const [selectedProvinceId, setSelectedProvinceId] = useState('');
-    const [selectedDistrictId, setSelectedDistrictId] = useState('');
     const [selectedWardCode, setSelectedWardCode] = useState('');
 
     const [loadingProvinces, setLoadingProvinces] = useState(false);
-    const [loadingDistricts, setLoadingDistricts] = useState(false);
     const [loadingWards, setLoadingWards] = useState(false);
 
     // Tìm nhanh địa chỉ bản đồ (như ở Profile)
@@ -445,84 +442,17 @@ export function SellerRegisterPage() {
     const [agreedPdpd, setAgreedPdpd] = useState(false);
     const [signature, setSignature] = useState('');
 
-    // Load danh sách Tỉnh / Thành phố từ open-api.vn
+    // Load danh sách Tỉnh / Thành phố (34 đơn vị sau sáp nhập 01/07/2025)
     useEffect(() => {
-        const fetchProvinces = async () => {
-            setLoadingProvinces(true);
-            try {
-                const res = await fetch('https://provinces.open-api.vn/api/p/');
-                if (!res.ok) throw new Error();
-                const data = await res.json();
-                const mapped: AddressOption[] = data.map((p: any) => ({
-                    value: p.code.toString(),
-                    label: p.name
-                }));
-                setProvinces(mapped);
-            } catch (err) {
-                console.error('Failed to fetch provinces', err);
-            } finally {
-                setLoadingProvinces(false);
-            }
-        };
-        fetchProvinces();
+        setLoadingProvinces(true);
+        fetchProvinces()
+            .then(setProvinces)
+            .catch((err) => console.error('Failed to fetch provinces', err))
+            .finally(() => setLoadingProvinces(false));
     }, []);
 
-    const loadDistricts = async (pId: string, targetDist?: string, targetWard?: string) => {
+    const loadWards = async (pId: string, targetWard?: string) => {
         if (!pId) {
-            setDistricts([]);
-            setSelectedDistrictId('');
-            setWards([]);
-            setSelectedWardCode('');
-            return;
-        }
-        setLoadingDistricts(true);
-        try {
-            const res = await fetch(`https://provinces.open-api.vn/api/p/${pId}?depth=2`);
-            if (!res.ok) throw new Error();
-            const data = await res.json();
-            const mapped: AddressOption[] = (data.districts || []).map((d: any) => ({
-                value: d.code.toString(),
-                label: d.name
-            }));
-            setDistricts(mapped);
-
-            let matchedD: AddressOption | undefined = undefined;
-            if (targetDist) {
-                const cleanTarget = removeVietnameseTones(targetDist);
-                matchedD = mapped.find(
-                    (d) => d.value === targetDist ||
-                        removeVietnameseTones(d.label) === cleanTarget ||
-                        removeVietnameseTones(d.label).includes(cleanTarget) ||
-                        cleanTarget.includes(removeVietnameseTones(d.label))
-                );
-            }
-
-            if (matchedD) {
-                setSelectedDistrictId(matchedD.value);
-                setDistrict(matchedD.label);
-                await loadWards(matchedD.value, targetWard);
-            } else {
-                setSelectedDistrictId('');
-                setDistrict('');
-                setWards([]);
-                setSelectedWardCode('');
-                setWard('');
-            }
-        } catch (err) {
-            console.error('Failed to load districts', err);
-            setDistricts([]);
-            setSelectedDistrictId('');
-            setDistrict('');
-            setWards([]);
-            setSelectedWardCode('');
-            setWard('');
-        } finally {
-            setLoadingDistricts(false);
-        }
-    };
-
-    const loadWards = async (dId: string, targetWard?: string) => {
-        if (!dId) {
             setWards([]);
             setSelectedWardCode('');
             setWard('');
@@ -530,33 +460,13 @@ export function SellerRegisterPage() {
         }
         setLoadingWards(true);
         try {
-            const res = await fetch(`https://provinces.open-api.vn/api/d/${dId}?depth=2`);
-            if (!res.ok) throw new Error();
-            const data = await res.json();
-            const mapped: AddressOption[] = (data.wards || []).map((w: any) => ({
-                value: w.code.toString(),
-                label: w.name
-            }));
+            const mapped = await fetchWards(pId);
             setWards(mapped);
 
-            let matchedW: AddressOption | undefined = undefined;
-            if (targetWard) {
-                const cleanTarget = removeVietnameseTones(targetWard);
-                matchedW = mapped.find(
-                    (w) => w.value === targetWard ||
-                        removeVietnameseTones(w.label) === cleanTarget ||
-                        removeVietnameseTones(w.label).includes(cleanTarget) ||
-                        cleanTarget.includes(removeVietnameseTones(w.label))
-                );
-            }
-
-            if (matchedW) {
-                setSelectedWardCode(matchedW.value);
-                setWard(matchedW.label);
-            } else {
-                setSelectedWardCode('');
-                setWard('');
-            }
+            // Chỉ nhận khi khớp chắc chắn (theo mã hoặc tên); xã/phường cũ đã sáp nhập thì để trống cho người dùng chọn lại.
+            const matchedW = mapped.find((w) => w.value === targetWard) || findByName(mapped, targetWard);
+            setSelectedWardCode(matchedW ? matchedW.value : '');
+            setWard(matchedW ? matchedW.label : '');
         } catch (err) {
             console.error('Failed to load wards', err);
             setWards([]);
@@ -570,19 +480,9 @@ export function SellerRegisterPage() {
     const handleProvinceChange = (pId: string, pName: string) => {
         setSelectedProvinceId(pId);
         setProvince(pName);
-        setSelectedDistrictId('');
-        setDistrict('');
         setSelectedWardCode('');
         setWard('');
-        loadDistricts(pId);
-    };
-
-    const handleDistrictChange = (dId: string, dName: string) => {
-        setSelectedDistrictId(dId);
-        setDistrict(dName);
-        setSelectedWardCode('');
-        setWard('');
-        loadWards(dId);
+        loadWards(pId);
     };
 
     const handleWardChange = (wCode: string, wName: string) => {
@@ -594,18 +494,11 @@ export function SellerRegisterPage() {
     useEffect(() => {
         if (provinces.length === 0 || !province) return;
 
-        const cleanTarget = removeVietnameseTones(province);
-        const matched = provinces.find(
-            p => p.value === province ||
-                removeVietnameseTones(p.label) === cleanTarget ||
-                removeVietnameseTones(p.label).includes(cleanTarget) ||
-                cleanTarget.includes(removeVietnameseTones(p.label))
-        );
-
+        const matched = provinces.find((p) => p.value === province) || findByName(provinces, province);
         if (matched && matched.value !== selectedProvinceId) {
             setSelectedProvinceId(matched.value);
             setProvince(matched.label);
-            loadDistricts(matched.value, district, ward);
+            loadWards(matched.value, ward);
         }
     }, [provinces, province]);
 
@@ -655,179 +548,45 @@ export function SellerRegisterPage() {
         const osmAddr = suggestion.address;
         if (!osmAddr) return;
 
-        // 1. Xác định Tỉnh / Thành phố
-        const stateName = osmAddr.state || osmAddr.city || osmAddr.province || '';
-        let matchedProv = provinces.find(p => {
-            const cleanP = removeVietnameseTones(p.label);
-            const cleanS = removeVietnameseTones(stateName);
-            return cleanP === cleanS || cleanP.includes(cleanS) || (cleanS && cleanS.includes(cleanP));
-        });
-
-        // Nếu chưa tìm thấy bằng osmAddr.state/city, thử tìm trong display_name
-        if (!matchedProv && suggestion.display_name) {
-            const cleanDisplay = removeVietnameseTones(suggestion.display_name);
-            matchedProv = provinces.find(p => {
-                const cleanP = removeVietnameseTones(p.label);
-                return cleanDisplay.includes(cleanP);
-            });
-        }
-
-        if (!matchedProv) return;
-
-        setSelectedProvinceId(matchedProv.value);
-        setProvince(matchedProv.label);
-
         try {
-            // Tải toàn bộ cây hành chính tỉnh (depth=3 để có cả districts và wards)
-            const resP = await fetch(`https://provinces.open-api.vn/api/p/${matchedProv.value}?depth=3`);
-            if (!resP.ok) throw new Error();
-            const dataP = await resP.json();
-            const rawDistricts: any[] = dataP.districts || [];
+            const m = await matchOsmAddress(osmAddr, provinces);
+            if (!m) return;
 
-            const mappedDistricts: AddressOption[] = rawDistricts.map((d: any) => ({
-                value: d.code.toString(),
-                label: d.name
-            }));
-            setDistricts(mappedDistricts);
+            setSelectedProvinceId(m.province.value);
+            setProvince(m.province.label);
+            setWards(m.wards);
+            // Không khớp chắc chắn thì để trống, KHÔNG fallback mù quáng về phần tử đầu
+            setSelectedWardCode(m.ward?.value || '');
+            setWard(m.ward?.label || '');
 
-            // Helper bóc tách tên gốc (bỏ tiền tố Phường, Xã, Thị trấn, Quận, Huyện, Thị xã, Thành phố)
+            // Địa chỉ cụ thể xưởng / kho hàng (specificAddress): TUYỆT ĐỐI KHÔNG gán tên Phường/Xã/Tỉnh vào ô này
             const getCleanRoot = (str: string) => {
                 return removeVietnameseTones(str || '')
                     .replace(/^(phuong|xa|thi tran|quan|huyen|thi xa|thanh pho)\s+/i, '')
                     .trim();
             };
+            const isAdminName = (s: string) => {
+                const clean = removeVietnameseTones(s);
+                return /^(phuong|xa|thi tran|quan|huyen|thi xa|tinh|thanh pho)\b/i.test(clean) ||
+                    (m.ward && clean.includes(getCleanRoot(m.ward.label))) ||
+                    clean.includes(getCleanRoot(m.province.label));
+            };
 
-            const osmDistRaw = osmAddr.city_district || osmAddr.district || osmAddr.county || osmAddr.town || '';
-            const osmWardRaw = osmAddr.ward || osmAddr.suburb || osmAddr.quarter || osmAddr.village || osmAddr.commune || osmAddr.neighbourhood || '';
-            const cleanDisplay = removeVietnameseTones(suggestion.display_name || '');
-
-            const coreOsmDist = getCleanRoot(osmDistRaw);
-            const coreOsmWard = getCleanRoot(osmWardRaw);
-
-            let foundDistrict: any = null;
-            let foundWard: any = null;
-
-            // Bước 2.1: Tìm District từ osmDistRaw
-            if (coreOsmDist) {
-                foundDistrict = rawDistricts.find((d: any) => {
-                    const cleanD = removeVietnameseTones(d.name);
-                    const coreD = getCleanRoot(d.name);
-                    return cleanD === removeVietnameseTones(osmDistRaw) ||
-                        coreD === coreOsmDist ||
-                        (coreD.length >= 3 && coreOsmDist.includes(coreD)) ||
-                        (coreOsmDist.length >= 3 && coreD.includes(coreOsmDist));
-                });
-            }
-
-            // Nếu chưa tìm thấy District, kiểm tra xem display_name có chứa tên district nào không
-            if (!foundDistrict) {
-                foundDistrict = rawDistricts.find((d: any) => {
-                    const coreD = getCleanRoot(d.name);
-                    return coreD.length >= 3 && cleanDisplay.includes(coreD);
-                });
-            }
-
-            // Bước 2.2: Tìm Ward
-            if (coreOsmWard) {
-                if (foundDistrict) {
-                    // Nếu đã xác định District, tìm Ward trong District đó
-                    const wards = foundDistrict.wards || [];
-                    foundWard = wards.find((w: any) => {
-                        const cleanW = removeVietnameseTones(w.name);
-                        const coreW = getCleanRoot(w.name);
-                        return cleanW === removeVietnameseTones(osmWardRaw) ||
-                            coreW === coreOsmWard ||
-                            (coreW.length >= 3 && coreOsmWard.includes(coreW)) ||
-                            (coreOsmWard.length >= 3 && coreW.includes(coreOsmWard));
-                    });
-                } else {
-                    // Nếu chưa có District, quét tất cả district của tỉnh để tìm district chứa ward này
-                    for (const d of rawDistricts) {
-                        const matchedW = (d.wards || []).find((w: any) => {
-                            const cleanW = removeVietnameseTones(w.name);
-                            const coreW = getCleanRoot(w.name);
-                            return cleanW === removeVietnameseTones(osmWardRaw) ||
-                                coreW === coreOsmWard ||
-                                (coreW.length >= 3 && coreOsmWard.includes(coreW)) ||
-                                (coreOsmWard.length >= 3 && coreW.includes(coreOsmWard));
-                        });
-                        if (matchedW) {
-                            foundDistrict = d;
-                            foundWard = matchedW;
-                            break;
-                        }
-                    }
-                }
-            }
-
-            // Nếu có District nhưng chưa tìm ra Ward theo osmWardRaw, thử tìm xem có Ward nào trong District xuất hiện ở display_name không
-            if (foundDistrict && !foundWard) {
-                foundWard = (foundDistrict.wards || []).find((w: any) => {
-                    const coreW = getCleanRoot(w.name);
-                    return coreW.length >= 3 && cleanDisplay.includes(coreW);
-                });
-            }
-
-            // Bước 2.3: Cập nhật state (TUYỆT ĐỐI KHÔNG fallback mù quáng về [0])
-            if (foundDistrict) {
-                setSelectedDistrictId(foundDistrict.code.toString());
-                setDistrict(foundDistrict.name);
-
-                const mappedWards: AddressOption[] = (foundDistrict.wards || []).map((w: any) => ({
-                    value: w.code.toString(),
-                    label: w.name
-                }));
-                setWards(mappedWards);
-
-                if (foundWard) {
-                    setSelectedWardCode(foundWard.code.toString());
-                    setWard(foundWard.name);
-                } else {
-                    setSelectedWardCode('');
-                    setWard('');
-                }
-            } else {
-                setSelectedDistrictId('');
-                setDistrict('');
-                setWards([]);
-                setSelectedWardCode('');
-                setWard('');
-            }
-
-            // Bước 3: Xử lý Địa chỉ cụ thể xưởng / kho hàng (specificAddress)
-            // TUYỆT ĐỐI KHÔNG gán tên Phường/Xã/Quận/Tỉnh vào ô này!
             let detail = '';
-            let validRoad = osmAddr.road || osmAddr.street || '';
-            if (validRoad) {
-                const cleanRoad = removeVietnameseTones(validRoad);
-                const isAdministrative = /^(phuong|xa|thi tran|quan|huyen|thi xa|tinh|thanh pho)\b/i.test(cleanRoad) ||
-                    (foundDistrict && cleanRoad.includes(getCleanRoot(foundDistrict.name))) ||
-                    (foundWard && cleanRoad.includes(getCleanRoot(foundWard.name)));
-                if (isAdministrative) {
-                    validRoad = '';
-                }
-            }
-
-            if (osmAddr.house_number && validRoad) {
-                detail = `${osmAddr.house_number} ${validRoad}`;
+            const validRoad = osmAddr.road || osmAddr.street || '';
+            const road = validRoad && !isAdminName(validRoad) ? validRoad : '';
+            if (osmAddr.house_number && road) {
+                detail = `${osmAddr.house_number} ${road}`;
             } else if (osmAddr.house_number) {
                 detail = osmAddr.house_number;
-            } else if (validRoad) {
-                detail = validRoad;
+            } else if (road) {
+                detail = road;
             }
-            
+
             if (!detail && suggestion.display_name) {
-                const parts = suggestion.display_name.split(',').map((s: string) => s.trim());
-                if (parts.length > 0) {
-                    const firstPart = parts[0];
-                    const cleanFirstPart = removeVietnameseTones(firstPart);
-                    const isAdministrative = /^(phuong|xa|thi tran|quan|huyen|thi xa|tinh|thanh pho)\b/i.test(cleanFirstPart) ||
-                        (foundDistrict && cleanFirstPart.includes(getCleanRoot(foundDistrict.name))) ||
-                        (foundWard && cleanFirstPart.includes(getCleanRoot(foundWard.name))) ||
-                        cleanFirstPart.includes(getCleanRoot(matchedProv.label));
-                    if (!isAdministrative) {
-                        detail = firstPart;
-                    }
+                const firstPart = suggestion.display_name.split(',')[0]?.trim();
+                if (firstPart && !isAdminName(firstPart)) {
+                    detail = firstPart;
                 }
             }
 
@@ -899,7 +658,6 @@ export function SellerRegisterPage() {
                 setRecipientName(prev => prev || defaultAddr.recipient_name);
                 setPickupPhone(prev => prev || defaultAddr.phone);
                 setProvince(prev => prev || defaultAddr.province_id);
-                setDistrict(prev => prev || defaultAddr.district_id);
                 setWard(prev => prev || defaultAddr.ward_code);
                 setSpecificAddress(prev => prev || defaultAddr.address_detail);
             }
@@ -948,7 +706,6 @@ export function SellerRegisterPage() {
                         setRecipientName(app.shop_info.pickup_address.recipient_name || '');
                         setPickupPhone(app.shop_info.pickup_address.phone || '');
                         setProvince(app.shop_info.pickup_address.province_id || '');
-                        setDistrict(app.shop_info.pickup_address.district_id || '');
                         setWard(app.shop_info.pickup_address.ward_code || '');
                         setSpecificAddress(app.shop_info.pickup_address.address_detail || '');
                     }
@@ -1166,8 +923,7 @@ export function SellerRegisterPage() {
                         recipient_name: recipientName || fullName,
                         phone: pickupPhone || phone,
                         province_id: province,
-                        district_id: district,
-                        ward_code: ward || district || province || 'N/A',
+                        ward_code: ward,
                         address_detail: specificAddress,
                     }
                 },
@@ -2276,38 +2032,21 @@ export function SellerRegisterPage() {
                                         loading={loadingProvinces}
                                     />
 
-                                    {/* Dropdown chọn Quận / Huyện */}
+                                    {/* Dropdown chọn Phường / Xã / Đặc khu (sau sáp nhập không còn cấp Quận / Huyện) */}
                                     <AddressSelect
-                                        label="Quận / Huyện"
+                                        label="Phường / Xã / Đặc khu"
                                         required
-                                        value={selectedDistrictId || district}
-                                        options={districts}
-                                        onChange={handleDistrictChange}
-                                        placeholder={
-                                            !province
-                                                ? "Vui lòng chọn Tỉnh/Thành trước"
-                                                : loadingDistricts
-                                                    ? "Đang tải Quận/Huyện..."
-                                                    : "Chọn Quận / Huyện"
-                                        }
-                                        disabled={!selectedProvinceId && !province}
-                                        loading={loadingDistricts}
-                                    />
-
-                                    {/* Dropdown chọn Phường / Xã */}
-                                    <AddressSelect
-                                        label="Phường / Xã"
                                         value={selectedWardCode || ward}
                                         options={wards}
                                         onChange={handleWardChange}
                                         placeholder={
-                                            !district
-                                                ? "Vui lòng chọn Quận/Huyện trước"
+                                            !province
+                                                ? "Vui lòng chọn Tỉnh/Thành trước"
                                                 : loadingWards
                                                     ? "Đang tải Phường/Xã..."
                                                     : "Chọn Phường / Xã"
                                         }
-                                        disabled={!selectedDistrictId && !district}
+                                        disabled={!selectedProvinceId && !province}
                                         loading={loadingWards}
                                     />
 
@@ -2450,8 +2189,8 @@ export function SellerRegisterPage() {
                                             setError('Vui lòng chọn hoặc tự điền ngành hàng chính.');
                                             return;
                                         }
-                                        if (!province || !district || !specificAddress) {
-                                            setError('Vui lòng chọn đầy đủ Tỉnh/Thành phố, Quận/Huyện và nhập địa chỉ xưởng/kho lấy hàng.');
+                                        if (!selectedProvinceId || !selectedWardCode || !specificAddress) {
+                                            setError("Vui lòng chọn đầy đủ Tỉnh/Thành phố, Phường/Xã (theo đơn vị hành chính mới) và nhập địa chỉ xưởng/kho lấy hàng.");
                                             return;
                                         }
                                         const cleanPickupPhone = pickupPhone.trim();

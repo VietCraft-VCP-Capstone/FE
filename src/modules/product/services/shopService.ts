@@ -28,7 +28,6 @@ export interface ShopDetail {
     useFlatRate?: boolean;
     flatRateFee?: number;
     province?: string;
-    district?: string;
     ward?: string;
     carriers?: Array<{
       id: string;

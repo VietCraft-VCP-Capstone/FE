@@ -76,10 +76,10 @@ export function ShopOverview({
         <div>
           <h2 className="m-0 flex flex-wrap items-center gap-2 font-jakarta text-2xl font-extrabold leading-tight tracking-tight text-stone-900">
             {headline(rated, countOf('good'))}
-            <InfoTip text={SCORE_HELP} label="Cách tính độ hoàn thiện trang sản phẩm" wide />
+            <InfoTip text={SCORE_HELP} label="Cách tính độ hoàn thiện tin đăng" wide />
           </h2>
           <p className="m-0 mt-1 text-sm text-stone-600">
-            Độ hoàn thiện trung bình của các trang sản phẩm trong shop <b className="tabular-nums text-stone-900">{scoreText(avg)}/100</b> · Tốt từ 80 điểm.
+            Độ hoàn thiện trung bình của các tin đăng trong shop <b className="tabular-nums text-stone-900">{scoreText(avg)}/100</b> · Tốt từ 80 điểm.
           </p>
           <p className="m-0 mt-1 text-xs text-stone-500">
             Điểm gồm 5 tiêu chí: Ảnh · Mô tả · Từ khoá · Đánh giá của khách · Giá. Điểm tự tính lại khi bạn lưu sản phẩm và mỗi đêm lúc 0 giờ.

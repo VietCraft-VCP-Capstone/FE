@@ -72,23 +72,9 @@ export function OnboardingStepShipping({ data, onChange }: OnboardingStepShippin
             />
           </div>
 
-          <div className="space-y-1.5">
-            <label className="block text-xs font-bold text-stone-700 uppercase tracking-wider font-jakarta">
-              Quận / Huyện <span className="text-rose-500">*</span>
-            </label>
-            <input
-              type="text"
-              value={data.district}
-              onChange={e => onChange({ ...data, district: e.target.value })}
-              placeholder="Huyện Gia Lâm"
-              className="w-full px-4 py-2.5 bg-stone-50/80 border border-stone-200 rounded-xl text-sm text-stone-900 focus:outline-none focus:ring-2 focus:ring-[#007700]/20 focus:border-[#007700]"
-              required
-            />
-          </div>
-
           <div className="space-y-1.5 md:col-span-2">
             <label className="block text-xs font-bold text-stone-700 uppercase tracking-wider font-jakarta">
-              Địa chỉ chi tiết (Xã/Phường, số nhà) <span className="text-rose-500">*</span>
+              Địa chỉ chi tiết (Phường/Xã, số nhà) <span className="text-rose-500">*</span>
             </label>
             <input
               type="text"

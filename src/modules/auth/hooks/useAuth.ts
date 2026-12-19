@@ -95,6 +95,8 @@ export function useAuth() {
     };
 
     const logout = () => {
+        // Gọi máy chủ thu hồi token trước khi xoá (không chờ: giao diện đăng xuất ngay).
+        if (localStorage.getItem('token')) void authService.logout();
         localStorage.removeItem('token');
         localStorage.removeItem('user');
 

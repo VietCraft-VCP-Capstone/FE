@@ -17,8 +17,10 @@ export interface SmartProductAiModalProps {
   onCostChange?: (value: string) => void;
   /** % hoa hồng sàn cộng lên giá seller nhận → giá niêm yết. POD: lời = giá niêm yết bỏ hoa hồng − giá phôi */
   commissionPercent?: number | null;
-  /** Tên/mô tả seller đã có trong form: "Áp dụng tất cả" sẽ hỏi xác nhận trước khi ghi đè */
-  existingContent?: { title?: string; description?: string };
+  /** Nội dung seller (hoặc ý tưởng mùa vụ) đã điền sẵn: mục nào đã có thì mặc định không ghi đè, tên/mô tả mới còn hỏi xác nhận */
+  /** Tên do kế hoạch mùa vụ gợi ý (ảnh đã khớp): giữ làm tên đầu tiên, AI thêm 4 tên nữa */
+  pinnedTitle?: string;
+  existingContent?: { title?: string; description?: string; tags?: string[]; price?: number };
   isPod?: boolean;
   onApplyTitle?: (title: string) => void;
   onApplyPrice?: (price: number) => void;
@@ -50,6 +52,7 @@ export function SmartProductAiModal({
   onCostChange,
   commissionPercent = null,
   existingContent,
+  pinnedTitle,
   isPod = false,
   onApplyTitle,
   onApplyPrice,
@@ -87,9 +90,17 @@ export function SmartProductAiModal({
   const [pricedCost, setPricedCost] = useState<number | null>(null);
   // Không nhập giá vốn vẫn gợi ý theo thị trường
   const needsCost = !isPod && unitCost !== pricedCost;
+  // Chất liệu của lần tính giá gần nhất: giá phụ thuộc chất liệu nên hàng thường bắt buộc có chất liệu mới hiện giá
+  const [pricedMaterial, setPricedMaterial] = useState('');
+  // Hàng thường chưa nhập chất liệu thì chưa gợi ý (chất liệu quyết định giá)
+  const [materialAsk, setMaterialAsk] = useState(false);
+  const needsMaterial = !isPod && (!material.trim() || material.trim().toLowerCase() !== pricedMaterial.toLowerCase());
   const costBased = data?.pricing_insight?.cost_analysis?.verdict === 'loss';
   // Hộp xác nhận khi "Áp dụng tất cả" sẽ thay tên/mô tả seller đã viết
   const [overwriteAsk, setOverwriteAsk] = useState(false);
+  // Mô tả viết ở bước cuối, sau khi seller đã chốt tên, giá, thẻ, chất liệu
+  const [descLoading, setDescLoading] = useState(false);
+  const [descError, setDescError] = useState<string | null>(null);
 
   const markApplied = (field: string) => {
     setAppliedField(field);
@@ -124,6 +135,7 @@ export function SmartProductAiModal({
       if (result?.pricing_insight) {
         setData(prev => (prev ? { ...prev, pricing_insight: result.pricing_insight } : result));
         setPricedCost(unitCost);
+        setPricedMaterial(material.trim());
         setChosenPrice(result.pricing_insight.recommended_price);
         setPriceChoice('rec');
         setCustomPrice('');
@@ -139,6 +151,13 @@ export function SmartProductAiModal({
 
   const fetchSuggestion = useCallback(async (overrides?: { catId?: string; kw?: string; mat?: string }) => {
     inflightRef.current?.abort();
+    if (!isPod && !(overrides?.mat !== undefined ? overrides.mat : material).trim()) {
+      setLoading(false);
+      setData(null);
+      setMaterialAsk(true);
+      return;
+    }
+    setMaterialAsk(false);
     const controller = new AbortController();
     inflightRef.current = controller;
     setLoading(true);
@@ -160,11 +179,17 @@ export function SmartProductAiModal({
         blank_cost: unitCost,
         product_type: isPod ? 'pod' : 'general',
         commission_percent: commissionPercent ?? undefined,
+        skip_description: true,
       }, controller.signal);
 
       if (result) {
+        const pinned = pinnedTitle?.trim();
+        if (pinned) {
+          result.suggested_titles = [pinned, ...(result.suggested_titles || []).filter((t: string) => t.trim().toLowerCase() !== pinned.toLowerCase()).slice(0, 4)];
+        }
         setData(result);
         setPricedCost(unitCost);
+        setPricedMaterial((matToUse || result.detected_material || '').trim());
         if (result.suggested_titles?.length > 0) {
           setChosenTitle(result.suggested_titles[0]);
         }
@@ -174,8 +199,8 @@ export function SmartProductAiModal({
           setCustomPrice('');
         }
         if (result.suggested_tags) {
-          // Chọn sẵn 5 thẻ đầu (AI đã xếp thẻ sát sản phẩm lên trước) — seller bấm để bỏ/chọn thêm
-          setSelectedTags(result.suggested_tags.slice(0, 5));
+          // Chọn sẵn mọi thẻ AI gợi ý (đã lọc đúng sản phẩm, từ khóa hot và thẻ trong kho xếp trước) — seller bấm để bỏ bớt
+          setSelectedTags(result.suggested_tags);
         }
 
         // Tự động nhận diện và khớp danh mục nếu người bán chưa chọn
@@ -194,7 +219,9 @@ export function SmartProductAiModal({
           setMaterial(result.detected_material);
         }
 
-        setDescDraft(result.seo_description || '');
+        // Mô tả để sau: chờ seller chốt tên, giá, thẻ rồi bấm "Viết mô tả"
+        setDescDraft('');
+        setDescError(null);
       }
     } catch (err: any) {
       if (controller.signal.aborted) return;
@@ -269,6 +296,33 @@ export function SmartProductAiModal({
     }
   };
 
+  /** Viết mô tả từ những gì seller đã chốt: tên đang chọn, chất liệu, danh mục, thẻ đã chọn. */
+  const writeDescription = async () => {
+    const title = chosenTitle || data?.suggested_titles?.[0] || keywordIdea.trim();
+    if (!title) return;
+    setDescLoading(true);
+    setDescError(null);
+    try {
+      const matchedCat = categories.find(c => c._id === selectedCategory || c.name === selectedCategory);
+      const result = await analyticsApi.getSmartProductSuggestion({
+        category_id: selectedCategory,
+        category_name: matchedCat?.name || selectedCategory,
+        keywords: title,
+        material: material.trim(),
+        product_type: isPod ? 'pod' : 'general',
+        description_only: true,
+        extra_attributes: selectedTags.length ? `Thẻ tìm kiếm đã chọn: ${selectedTags.join(', ')}` : undefined,
+      });
+      if (result?.seo_description) setDescDraft(result.seo_description);
+      else setDescError('Chưa viết được mô tả, vui lòng thử lại.');
+    } catch (err) {
+      console.error('Failed to write AI description:', err);
+      setDescError('Chưa viết được mô tả, vui lòng thử lại.');
+    } finally {
+      setDescLoading(false);
+    }
+  };
+
   const handleApplySingleDescription = () => {
     const desc = descDraft;
     if (desc && onApplyDescription) {
@@ -281,7 +335,7 @@ export function SmartProductAiModal({
   const toggleTag = (tag: string) =>
     setSelectedTags(prev => prev.some(t => sameTag(t, tag)) ? prev.filter(t => !sameTag(t, tag)) : [...prev, tag]);
   const addCustomTag = () => {
-    const tag = customTagInput.replace(/#/g, ' ').replace(/\s+/g, ' ').trim().toLowerCase().slice(0, 30);
+    const tag = customTagInput.replace(/#/g, ' ').replace(/\s+/g, ' ').trim().toLowerCase().slice(0, 20);
     if (tag && !selectedTags.some(t => sameTag(t, tag))) setSelectedTags(prev => [...prev, tag]);
     setCustomTagInput('');
   };
@@ -295,7 +349,7 @@ export function SmartProductAiModal({
   };
 
   const handleApplyAllChanges = (confirmed = false) => {
-    const finalPrice = needsCost ? 0 : effectivePrice;
+    const finalPrice = !needsCost && !needsMaterial ? effectivePrice : 0;
     const finalMarkup = effectiveMarkup;
     const finalTitle = chosenTitle || (data?.suggested_titles?.[0] ?? '');
     const finalDesc = descDraft;
@@ -399,7 +453,7 @@ export function SmartProductAiModal({
             <div className="sm:col-span-3">
               <input
                 type="text"
-                placeholder="Chất liệu (VD: Gốm, Tre, Lụa tơ tằm...)"
+                placeholder={isPod ? 'Chất liệu (VD: Gốm, Tre, Lụa tơ tằm...)' : 'Chất liệu * (bắt buộc để có giá)'}
                 value={material}
                 onChange={e => setMaterial(e.target.value)}
                 onKeyDown={e => e.key === 'Enter' && fetchSuggestion()}
@@ -429,6 +483,13 @@ export function SmartProductAiModal({
               <h4 className="text-sm font-bold text-stone-800">
                 {['Đang tìm sản phẩm tương tự và giá thị trường...', 'Đang viết tên và mô tả...', 'Sắp xong, đang lọc thẻ phù hợp...'][Math.min(loadingStep, 2)]}
               </h4>
+            </div>
+          ) : materialAsk ? (
+            <div className="py-14 text-center space-y-2">
+              <h4 className="text-sm font-bold text-stone-800">Nhập chất liệu trước khi gợi ý</h4>
+              <p className="text-xs text-stone-500 max-w-sm mx-auto">
+                Chất liệu khác nhau thì giá khác nhau (cotton, lụa, len…). Điền ô "Chất liệu" ở trên rồi bấm "Gợi ý lại" để AI tính giá và gợi ý tên, thẻ cho đúng.
+              </p>
             </div>
           ) : error ? (
             <div className="p-6 text-center bg-rose-50 border border-rose-200 rounded-2xl space-y-2">
@@ -480,6 +541,11 @@ export function SmartProductAiModal({
                         <li key={i} className="text-[10.5px] text-amber-800 leading-snug">{it}</li>
                       ))}
                     </ul>
+                  )}
+                  {!!data.content?.missing_info?.length && (
+                    <p className="text-[10.5px] text-stone-600 leading-snug">
+                      Bổ sung để mô tả tốt hơn: <strong className="text-stone-800">{data.content.missing_info.join(', ')}</strong>
+                    </p>
                   )}
                 </div>
               )}
@@ -580,8 +646,18 @@ export function SmartProductAiModal({
                 </div>
               </div>
 
-              {/* SECTION 3: Giá bán */}
-              {data.pricing_insight && (
+              {/* SECTION 3: Giá bán — hàng thường cần chất liệu mới tính giá (chất liệu khác thì giá khác) */}
+              {data.pricing_insight && needsMaterial && (
+                <div className="bg-white p-4.5 rounded-2xl border border-amber-200 shadow-xs space-y-1.5">
+                  <h4 className="text-xs font-black text-stone-900 uppercase tracking-wider">Giá bán</h4>
+                  <p className="text-xs font-semibold text-amber-800">
+                    {material.trim()
+                      ? 'Bạn vừa đổi chất liệu: bấm "Gợi ý lại" để tính lại giá theo chất liệu này.'
+                      : 'Nhập chất liệu ở ô phía trên rồi bấm "Gợi ý lại" để có giá. Chất liệu khác nhau thì giá khác nhau.'}
+                  </p>
+                </div>
+              )}
+              {data.pricing_insight && !needsMaterial && (
                 <div className="bg-white p-4.5 rounded-2xl border border-stone-200/80 shadow-xs space-y-3.5">
                   <div className="flex items-center justify-between">
                     <h4 className="text-xs font-black text-stone-900 uppercase tracking-wider">
@@ -811,6 +887,23 @@ export function SmartProductAiModal({
                         );
                       })()}
 
+                      {/* Đối thủ đang bán trên VietCraft: tách riêng khỏi giá Tiki/Etsy để seller thấy mặt bằng trong sàn */}
+                      {(() => {
+                        const own = (data.pricing_insight.comparables || [])
+                          .filter(c => c.source?.toLowerCase().includes('vietcraft') && c.price > 0)
+                          .map(c => c.price).sort((a, b) => a - b);
+                        if (own.length < 2) return null;
+                        const mid = own[Math.floor(own.length / 2)];
+                        return (
+                          <div className="p-3.5 bg-emerald-50/60 border border-emerald-200 rounded-2xl space-y-0.5">
+                            <span className="text-[10.5px] font-black text-stone-700 uppercase tracking-wider block">Đối thủ trên VietCraft</span>
+                            <p className="text-[11px] text-stone-700">
+                              {own.length} sản phẩm cùng loại đang bán: {own[0].toLocaleString('vi-VN')}đ — {own[own.length - 1].toLocaleString('vi-VN')}đ, mức giữa {mid.toLocaleString('vi-VN')}đ.
+                            </p>
+                          </div>
+                        );
+                      })()}
+
                       {/* Sản phẩm tương tự đang bán */}
                         {data.pricing_insight.comparables && data.pricing_insight.comparables.length > 0 && (
                           <div className="p-3.5 bg-stone-50/80 border border-stone-200 rounded-2xl space-y-2">
@@ -869,7 +962,8 @@ export function SmartProductAiModal({
                 </div>
               )}
 
-              {/* SECTION 4: Mô tả */}
+              {/* SECTION 4: Mô tả (chỉ form POD; form sản phẩm thường viết mô tả ở ô Mô tả của form) */}
+              {onApplyDescription && (
               <div className="bg-white p-4.5 rounded-2xl border border-stone-200/80 shadow-xs space-y-3">
                 <div className="flex items-center justify-between">
                   <h4 className="text-xs font-black text-stone-900 uppercase tracking-wider">
@@ -878,26 +972,36 @@ export function SmartProductAiModal({
                   <div className="flex items-center gap-2">
                     <button
                       type="button"
+                      onClick={writeDescription}
+                      disabled={descLoading}
+                      className="text-xs font-bold text-white bg-emerald-600 hover:bg-emerald-700 px-2.5 py-1 rounded-lg transition cursor-pointer disabled:opacity-60"
+                    >
+                      <span>{descLoading ? 'Đang viết...' : descDraft ? 'Viết lại' : 'Viết mô tả'}</span>
+                    </button>
+                    <button
+                      type="button"
                       onClick={() => handleCopy(descDraft, 'desc')}
-                      className="text-xs font-bold text-stone-600 hover:text-stone-900 px-2.5 py-1 rounded-lg hover:bg-stone-100 border border-stone-200 transition cursor-pointer"
+                      disabled={!descDraft}
+                      className="text-xs font-bold text-stone-600 hover:text-stone-900 px-2.5 py-1 rounded-lg hover:bg-stone-100 border border-stone-200 transition cursor-pointer disabled:opacity-40"
                     >
                       <span>{copiedField === 'desc' ? 'Đã chép' : 'Sao chép'}</span>
                     </button>
-                    {onApplyDescription && (
-                      <button
+                    <button
                         type="button"
                         onClick={handleApplySingleDescription}
-                        className="text-xs font-bold text-emerald-800 bg-emerald-50 hover:bg-emerald-100 border border-emerald-200 px-2.5 py-1 rounded-lg transition cursor-pointer"
+                        disabled={!descDraft}
+                        className="text-xs font-bold text-emerald-800 bg-emerald-50 hover:bg-emerald-100 border border-emerald-200 px-2.5 py-1 rounded-lg transition cursor-pointer disabled:opacity-40"
                       >
                         <span>{appliedField === 'desc' ? 'Đã áp dụng' : 'Dùng mô tả này'}</span>
-                      </button>
-                    )}
+                    </button>
                   </div>
                 </div>
 
+                {descError && <p className="text-[11px] font-semibold text-rose-700">{descError}</p>}
                 <div className="relative">
                   <textarea
                     rows={7}
+                    placeholder="Chọn tên, giá, thẻ và chất liệu xong thì bấm “Viết mô tả”. AI sẽ viết dựa trên những gì bạn đã chọn."
                     value={descDraft}
                     onChange={e => setDescDraft(e.target.value)}
                     aria-label="Mô tả sản phẩm (có thể sửa)"
@@ -905,6 +1009,8 @@ export function SmartProductAiModal({
                   />
                 </div>
               </div>
+
+              )}
 
               {/* SECTION 1: Thẻ tag */}
               <div className="bg-white p-4.5 rounded-2xl border border-stone-200/80 shadow-xs space-y-3">
@@ -964,7 +1070,7 @@ export function SmartProductAiModal({
                     value={customTagInput}
                     onChange={e => setCustomTagInput(e.target.value)}
                     onKeyDown={e => { if (e.key === 'Enter') { e.preventDefault(); addCustomTag(); } }}
-                    maxLength={30}
+                    maxLength={20}
                     placeholder="Thêm thẻ khác..."
                     className="flex-1 px-3 py-1.5 rounded-xl border border-stone-200 text-xs focus:outline-none focus:border-emerald-400"
                   />
@@ -996,14 +1102,16 @@ export function SmartProductAiModal({
             {mode === 'inline' ? 'Thu gọn' : 'Đóng'}
           </button>
 
-          <button
-            type="button"
-            onClick={() => handleApplyAllChanges()}
-            disabled={!data || loading}
-            className="px-5 py-2 bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-black rounded-xl shadow-md transition-all active:scale-95 disabled:opacity-50 cursor-pointer"
-          >
-            <span>Dùng tất cả gợi ý</span>
-          </button>
+          <div className="flex items-center gap-3 flex-wrap justify-end">
+            <button
+              type="button"
+              onClick={() => handleApplyAllChanges()}
+              disabled={!data || loading}
+              className="px-5 py-2 bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-black rounded-xl shadow-md transition-all active:scale-95 disabled:opacity-50 cursor-pointer"
+            >
+              <span>Dùng tất cả gợi ý</span>
+            </button>
+          </div>
         </div>
 
         {overwriteAsk && (

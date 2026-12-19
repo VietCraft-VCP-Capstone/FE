@@ -33,12 +33,14 @@ function useDescription(productId: string) {
   return { text, failed };
 }
 
+const PEER_SCOPE: Record<string, string> = { category: 'tin cùng danh mục', group: 'tin cùng nhóm hàng', all: 'tin toàn sàn' };
+
 function Criteria({ factor }: { factor: HealthFactorV3 }) {
   const ev = factor.evidence ?? {};
   const checks = (ev.checks ?? {}) as Record<string, boolean>;
   const words = num(ev.words);
   const longer = num(ev.length_sub);
-  const scope = ev.level === 'all' ? 'tin toàn sàn' : 'tin cùng nhóm hàng';
+  const scope = PEER_SCOPE[String(ev.level)] ?? 'tin cùng nhóm hàng';
   return (
     <div className="grid gap-3 sm:grid-cols-2">
       <div className="rounded-xl border border-stone-200/80 bg-stone-50/70 px-3 py-2.5">

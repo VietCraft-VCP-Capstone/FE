@@ -1,15 +1,18 @@
 import { useState, useEffect } from 'react';
 import { scoreText } from '../../format';
-import { healthTier } from './tier';
+import type { HealthStatus } from '../../types';
+import { statusTier } from './tier';
 
 const R = 44;
 const C = 2 * Math.PI * R;
 
 export function ScoreRing({
   score,
+  status,
   size = 130,
 }: {
   score: number | null;
+  status?: HealthStatus | null;
   size?: number;
   potential?: number | null;
 }) {
@@ -19,7 +22,7 @@ export function ScoreRing({
     return () => clearTimeout(t);
   }, []);
 
-  const tier = healthTier(score);
+  const tier = statusTier(status, score);
   const value = Math.max(0, Math.min(100, score ?? 0));
   const text = scoreText(score);
   const strokeDash = mounted ? (C * value) / 100 : 0;

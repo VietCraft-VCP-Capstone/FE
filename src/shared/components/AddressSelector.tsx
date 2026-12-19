@@ -1,23 +1,15 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { Search, MapPin, Loader2, X, ChevronDown, ChevronUp } from 'lucide-react';
+import {
+  fetchProvinces,
+  fetchWards,
+  findByName,
+  matchOsmAddress,
+  osmStreet,
+  removeVietnameseTones,
+} from '../utils/vnAddress';
 
-export function removeVietnameseTones(str: string): string {
-  if (!str) return '';
-  return str
-    .normalize('NFD')
-    .replace(/[\u0300-\u036f]/g, '')
-    .replace(/đ/g, 'd')
-    .replace(/Đ/g, 'D')
-    .toLowerCase()
-    .trim();
-}
-
-function cleanPrefix(s: string): string {
-  if (!s) return '';
-  return removeVietnameseTones(s)
-    .replace(/^(thanh pho|tinh|quan|huyen|thi xa|thi tran|phuong|xa|duong)\s+/gi, '')
-    .trim();
-}
+export { removeVietnameseTones };
 
 export interface AddressOption {
   value: string;
@@ -153,11 +145,9 @@ export const CustomSelect: React.FC<CustomSelectProps> = ({
 
 export interface VietnamAddressValue {
   province: string;
-  district: string;
   ward: string;
   specificAddress: string;
   provinceId?: string;
-  districtId?: string;
   wardCode?: string;
 }
 
@@ -183,15 +173,12 @@ export const AddressSelector: React.FC<AddressSelectorProps> = ({
   className = '',
 }) => {
   const [provinces, setProvinces] = useState<AddressOption[]>([]);
-  const [districts, setDistricts] = useState<AddressOption[]>([]);
   const [wards, setWards] = useState<AddressOption[]>([]);
 
   const [selectedProvinceId, setSelectedProvinceId] = useState<string>(value.provinceId || '');
-  const [selectedDistrictId, setSelectedDistrictId] = useState<string>(value.districtId || '');
   const [selectedWardCode, setSelectedWardCode] = useState<string>(value.wardCode || '');
 
   const [loadingProvinces, setLoadingProvinces] = useState(false);
-  const [loadingDistricts, setLoadingDistricts] = useState(false);
   const [loadingWards, setLoadingWards] = useState(false);
 
   // Quick search via OpenStreetMap Nominatim
@@ -204,79 +191,28 @@ export const AddressSelector: React.FC<AddressSelectorProps> = ({
   // Load provinces on mount
   useEffect(() => {
     let isMounted = true;
-    const fetchProvinces = async () => {
-      setLoadingProvinces(true);
-      try {
-        const res = await fetch('https://provinces.open-api.vn/api/p/');
-        if (!res.ok) throw new Error();
-        const data = await res.json();
-        if (isMounted) {
-          const mapped: AddressOption[] = data.map((p: any) => ({
-            value: p.code.toString(),
-            label: p.name,
-          }));
-          setProvinces(mapped);
-        }
-      } catch (err) {
-        console.error('Failed to fetch provinces', err);
-      } finally {
-        if (isMounted) setLoadingProvinces(false);
-      }
-    };
-    fetchProvinces();
+    setLoadingProvinces(true);
+    fetchProvinces()
+      .then((list) => isMounted && setProvinces(list))
+      .catch((err) => console.error('Failed to fetch provinces', err))
+      .finally(() => isMounted && setLoadingProvinces(false));
     return () => {
       isMounted = false;
     };
   }, []);
 
-  // Sync initial / incoming values to selected IDs
-  useEffect(() => {
-    if (provinces.length === 0) return;
-
-    let targetProv = provinces.find((p) => p.value === value.provinceId || p.label === value.province);
-    if (!targetProv && value.province) {
-      const cleanP = cleanPrefix(value.province);
-      targetProv = provinces.find((p) => {
-        const cleanOpt = cleanPrefix(p.label);
-        return cleanOpt === cleanP || cleanOpt.includes(cleanP) || cleanP.includes(cleanOpt);
-      });
-    }
-
-    if (targetProv && targetProv.value !== selectedProvinceId) {
-      setSelectedProvinceId(targetProv.value);
-      loadDistricts(targetProv.value, value.districtId || value.district, value.wardCode || value.ward);
-    }
-  }, [provinces, value.province, value.provinceId]);
-
-  const loadWards = async (dId: string, targetWard?: string) => {
-    if (!dId) {
+  const loadWards = async (pId: string, targetWard?: string) => {
+    if (!pId) {
       setWards([]);
       setSelectedWardCode('');
       return;
     }
     setLoadingWards(true);
     try {
-      const res = await fetch(`https://provinces.open-api.vn/api/d/${dId}?depth=2`);
-      if (!res.ok) throw new Error();
-      const data = await res.json();
-      const mapped: AddressOption[] = (data.wards || []).map((w: any) => ({
-        value: w.code.toString(),
-        label: w.name,
-      }));
-      setWards(mapped);
-
-      let matchedW = mapped.find((w) => w.value === targetWard || w.label === targetWard);
-      if (!matchedW && targetWard) {
-        const cleanW = cleanPrefix(targetWard);
-        matchedW = mapped.find((w) => {
-          const optClean = cleanPrefix(w.label);
-          return optClean === cleanW || optClean.includes(cleanW) || cleanW.includes(optClean);
-        });
-      }
-
-      if (matchedW) {
-        setSelectedWardCode(matchedW.value);
-      }
+      const list = await fetchWards(pId);
+      setWards(list);
+      const matched = list.find((w) => w.value === targetWard) || findByName(list, targetWard);
+      setSelectedWardCode(matched ? matched.value : '');
     } catch (err) {
       console.error('Failed to load wards', err);
       setWards([]);
@@ -286,105 +222,41 @@ export const AddressSelector: React.FC<AddressSelectorProps> = ({
     }
   };
 
-  const loadDistricts = async (pId: string, targetDist?: string, targetWard?: string) => {
-    if (!pId) {
-      setDistricts([]);
-      setSelectedDistrictId('');
-      setWards([]);
-      setSelectedWardCode('');
-      return;
+  // Sync initial / incoming values to selected IDs. Tên tỉnh lưu từ trước sáp nhập mà không còn thì để trống cho người dùng chọn lại.
+  useEffect(() => {
+    if (provinces.length === 0) return;
+    const target = provinces.find((p) => p.value === value.provinceId) || findByName(provinces, value.province);
+    if (target && target.value !== selectedProvinceId) {
+      setSelectedProvinceId(target.value);
+      loadWards(target.value, value.wardCode || value.ward);
     }
-    setLoadingDistricts(true);
-    try {
-      const res = await fetch(`https://provinces.open-api.vn/api/p/${pId}?depth=2`);
-      if (!res.ok) throw new Error();
-      const data = await res.json();
-      const mapped: AddressOption[] = (data.districts || []).map((d: any) => ({
-        value: d.code.toString(),
-        label: d.name,
-      }));
-      setDistricts(mapped);
-
-      let matchedD = mapped.find((d) => d.value === targetDist || d.label === targetDist);
-      if (!matchedD && targetDist) {
-        const cleanD = cleanPrefix(targetDist);
-        matchedD = mapped.find((d) => {
-          const optClean = cleanPrefix(d.label);
-          return optClean === cleanD || optClean.includes(cleanD) || cleanD.includes(optClean);
-        });
-      }
-
-      const dCode = matchedD ? matchedD.value : '';
-      setSelectedDistrictId(dCode);
-      if (dCode) {
-        await loadWards(dCode, targetWard);
-      } else {
-        setWards([]);
-        setSelectedWardCode('');
-      }
-    } catch (err) {
-      console.error('Failed to load districts', err);
-      setDistricts([]);
-      setSelectedDistrictId('');
-      setWards([]);
-      setSelectedWardCode('');
-    } finally {
-      setLoadingDistricts(false);
-    }
-  };
+  }, [provinces, value.province, value.provinceId]);
 
   const handleProvinceChange = (pId: string, pLabel: string) => {
     setSelectedProvinceId(pId);
-    setSelectedDistrictId('');
     setSelectedWardCode('');
-    setDistricts([]);
     setWards([]);
 
     onChange({
       ...value,
       province: pLabel,
       provinceId: pId,
-      district: '',
-      districtId: '',
       ward: '',
       wardCode: '',
       specificAddress: value.specificAddress || '',
     });
 
-    loadDistricts(pId);
-  };
-
-  const handleDistrictChange = (dId: string, dLabel: string) => {
-    setSelectedDistrictId(dId);
-    setSelectedWardCode('');
-    setWards([]);
-
-    const curProv = provinces.find((p) => p.value === selectedProvinceId)?.label || value.province || '';
-    onChange({
-      ...value,
-      province: curProv,
-      provinceId: selectedProvinceId,
-      district: dLabel,
-      districtId: dId,
-      ward: '',
-      wardCode: '',
-      specificAddress: value.specificAddress || '',
-    });
-
-    loadWards(dId);
+    loadWards(pId);
   };
 
   const handleWardChange = (wCode: string, wLabel: string) => {
     setSelectedWardCode(wCode);
     const curProv = provinces.find((p) => p.value === selectedProvinceId)?.label || value.province || '';
-    const curDist = districts.find((d) => d.value === selectedDistrictId)?.label || value.district || '';
 
     onChange({
       ...value,
       province: curProv,
       provinceId: selectedProvinceId,
-      district: curDist,
-      districtId: selectedDistrictId,
       ward: wLabel,
       wardCode: wCode,
       specificAddress: value.specificAddress || '',
@@ -393,15 +265,12 @@ export const AddressSelector: React.FC<AddressSelectorProps> = ({
 
   const handleSpecificAddressChange = (detail: string) => {
     const curProv = provinces.find((p) => p.value === selectedProvinceId)?.label || value.province || '';
-    const curDist = districts.find((d) => d.value === selectedDistrictId)?.label || value.district || '';
     const curWard = wards.find((w) => w.value === selectedWardCode)?.label || value.ward || '';
 
     onChange({
       ...value,
       province: curProv,
       provinceId: selectedProvinceId,
-      district: curDist,
-      districtId: selectedDistrictId,
       ward: curWard,
       wardCode: selectedWardCode,
       specificAddress: detail,
@@ -452,108 +321,24 @@ export const AddressSelector: React.FC<AddressSelectorProps> = ({
   const handleSuggestionSelect = async (suggestion: any) => {
     setShowSuggestions(false);
     setSearchQuery(suggestion.display_name);
-
-    const osmAddr = suggestion.address;
-    if (!osmAddr) return;
-
-    const stateName = osmAddr.state || osmAddr.city || osmAddr.province || '';
-    let matchedProv = provinces.find((p) => {
-      const cleanP = cleanPrefix(p.label);
-      const cleanS = cleanPrefix(stateName);
-      return cleanP === cleanS || cleanP.includes(cleanS) || cleanS.includes(cleanP);
-    });
-
-    if (!matchedProv && suggestion.display_name) {
-      const cleanDisplay = cleanPrefix(suggestion.display_name);
-      matchedProv = provinces.find((p) => cleanDisplay.includes(cleanPrefix(p.label)));
-    }
-
-    if (!matchedProv) return;
-
-    setSelectedProvinceId(matchedProv.value);
-
-    let newDistrictName = '';
-    let newDistrictId = '';
-    let newWardName = '';
-    let newWardCode = '';
+    if (!suggestion.address) return;
 
     try {
-      const resP = await fetch(`https://provinces.open-api.vn/api/p/${matchedProv.value}?depth=3`);
-      if (resP.ok) {
-        const dataP = await resP.json();
-        const rawDistricts = dataP.districts || [];
-        const mappedD: AddressOption[] = rawDistricts.map((d: any) => ({
-          value: d.code.toString(),
-          label: d.name,
-        }));
-        setDistricts(mappedD);
-
-        const osmDist = osmAddr.district || osmAddr.county || osmAddr.suburb || osmAddr.city_district || '';
-        const cleanOsmDist = cleanPrefix(osmDist);
-
-        let foundDistrict = rawDistricts.find((d: any) => {
-          const cleanD = cleanPrefix(d.name);
-          return (
-            cleanD === cleanOsmDist ||
-            (cleanD.length >= 3 && cleanOsmDist.includes(cleanD)) ||
-            (cleanOsmDist.length >= 3 && cleanD.includes(cleanOsmDist))
-          );
-        });
-
-        if (foundDistrict) {
-          newDistrictId = foundDistrict.code.toString();
-          newDistrictName = foundDistrict.name;
-          setSelectedDistrictId(newDistrictId);
-
-          const rawWards = foundDistrict.wards || [];
-          const mappedW: AddressOption[] = rawWards.map((w: any) => ({
-            value: w.code.toString(),
-            label: w.name,
-          }));
-          setWards(mappedW);
-
-          const osmWard =
-            osmAddr.ward || osmAddr.suburb || osmAddr.quarter || osmAddr.village || osmAddr.commune || '';
-          const cleanOsmWard = cleanPrefix(osmWard);
-
-          let foundWard = rawWards.find((w: any) => {
-            const cleanW = cleanPrefix(w.name);
-            return (
-              cleanW === cleanOsmWard ||
-              (cleanW.length >= 3 && cleanOsmWard.includes(cleanW)) ||
-              (cleanOsmWard.length >= 3 && cleanW.includes(cleanOsmWard))
-            );
-          });
-
-          if (foundWard) {
-            newWardCode = foundWard.code.toString();
-            newWardName = foundWard.name;
-            setSelectedWardCode(newWardCode);
-          }
-        }
-      }
+      const m = await matchOsmAddress(suggestion.address, provinces);
+      if (!m) return;
+      setSelectedProvinceId(m.province.value);
+      setWards(m.wards);
+      setSelectedWardCode(m.ward?.value || '');
+      onChange({
+        province: m.province.label,
+        provinceId: m.province.value,
+        ward: m.ward?.label || '',
+        wardCode: m.ward?.value || '',
+        specificAddress: osmStreet(suggestion.address) || value.specificAddress || '',
+      });
     } catch (err) {
-      console.error('Error fetching full districts for suggestion', err);
+      console.error('Error fetching wards for suggestion', err);
     }
-
-    const road = osmAddr.road || osmAddr.street || '';
-    const houseNo = osmAddr.house_number || '';
-    let detail = [houseNo, road].filter(Boolean).join(' ');
-
-    if (!detail) {
-      const amenity = osmAddr.amenity || osmAddr.shop || osmAddr.office || osmAddr.tourism || osmAddr.building || '';
-      if (amenity) detail = amenity;
-    }
-
-    onChange({
-      province: matchedProv.label,
-      provinceId: matchedProv.value,
-      district: newDistrictName || value.district || '',
-      districtId: newDistrictId || value.districtId || '',
-      ward: newWardName || value.ward || '',
-      wardCode: newWardCode || value.wardCode || '',
-      specificAddress: detail || value.specificAddress || '',
-    });
   };
 
   return (
@@ -576,7 +361,7 @@ export const AddressSelector: React.FC<AddressSelectorProps> = ({
               onFocus={() => {
                 if (suggestions.length > 0) setShowSuggestions(true);
               }}
-              placeholder="VD: Số 88 Đường Giang Cao, Bát Tràng, Gia Lâm, Hà Nội..."
+              placeholder="VD: Số 88 Đường Giang Cao, Xã Bát Tràng, Hà Nội..."
               className="w-full pl-10 pr-10 py-2.5 bg-stone-50/80 border border-stone-200 rounded-xl text-sm text-stone-900 focus:outline-none focus:ring-2 focus:ring-[#007700]/20 focus:border-[#007700] transition-all"
             />
             <Search className="w-4 h-4 text-stone-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
@@ -616,7 +401,8 @@ export const AddressSelector: React.FC<AddressSelectorProps> = ({
         </div>
       )}
 
-      {/* Selects: Province, District, Ward */}
+
+      {/* Selects: Province, Ward */}
       <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
         <CustomSelect
           label="Tỉnh / Thành phố"
@@ -629,28 +415,15 @@ export const AddressSelector: React.FC<AddressSelectorProps> = ({
         />
 
         <CustomSelect
-          label="Quận / Huyện"
-          value={selectedDistrictId}
-          options={districts}
-          placeholder={selectedProvinceId ? 'Chọn Quận / Huyện' : 'Vui lòng chọn Tỉnh/TP trước'}
+          label="Phường / Xã / Đặc khu"
+          value={selectedWardCode}
+          options={wards}
+          placeholder={selectedProvinceId ? 'Chọn Phường / Xã' : 'Vui lòng chọn Tỉnh/TP trước'}
           disabled={!selectedProvinceId}
-          loading={loadingDistricts}
-          onChange={handleDistrictChange}
+          loading={loadingWards}
+          onChange={handleWardChange}
           required={required}
         />
-
-        <div className="md:col-span-2">
-          <CustomSelect
-            label="Phường / Xã"
-            value={selectedWardCode}
-            options={wards}
-            placeholder={selectedDistrictId ? 'Chọn Phường / Xã' : 'Vui lòng chọn Quận/Huyện trước'}
-            disabled={!selectedDistrictId}
-            loading={loadingWards}
-            onChange={handleWardChange}
-            required={required}
-          />
-        </div>
       </div>
 
       {/* Specific Address */}

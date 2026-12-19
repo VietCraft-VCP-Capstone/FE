@@ -48,7 +48,7 @@ export function OnboardingStepSuccess({ settings, onFinish }: OnboardingStepSucc
           </div>
           <div className="col-span-2">
             <span className="text-stone-400 block text-[11px]">Kho lấy hàng:</span>
-            <span className="font-medium text-stone-800">{settings.shipping.specificAddress}, {settings.shipping.district}, {settings.shipping.province}</span>
+            <span className="font-medium text-stone-800">{settings.shipping.specificAddress}, {settings.shipping.province}</span>
           </div>
           <div className="col-span-2">
             <span className="text-stone-400 block text-[11px]">Tài khoản thụ hưởng:</span>
