@@ -35,9 +35,13 @@ export function vnd(value: number | null | undefined): string {
   return `${value.toLocaleString(VI)}đ`;
 }
 
+const TIER_STARTS = [50, 80];
+
 export function scoreText(value: number | null | undefined): string {
   if (value === null || value === undefined || !Number.isFinite(value)) return NA;
-  return String(Math.floor(value));
+  const rounded = Math.round(value);
+  const crossesTier = TIER_STARTS.includes(rounded) && value < rounded;
+  return String(crossesTier ? rounded - 1 : rounded);
 }
 
 /** Chuẩn hóa tiêu đề sản phẩm, loại bỏ các chuỗi rác do crawl hoặc copy từ sàn khác */

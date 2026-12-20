@@ -1,4 +1,4 @@
-import { decimal } from '../../format';
+import { decimal, scoreText } from '../../format';
 import type { WhatIfResult as Result } from '../../healthTypes';
 import type { HealthStatus } from '../../types';
 import { Chip } from '../ui';
@@ -19,8 +19,8 @@ export function WhatIfScore({ current, status, result, loading, message, labelOf
         <div className="ml-auto h-9 w-24 animate-pulse rounded-lg bg-stone-200" aria-label="Đang chấm thử" />
       ) : (
         <p className="m-0 flex items-baseline justify-end gap-1.5">
-          {result && result.delta !== 0 && <span className="text-sm text-stone-500 line-through">{decimal(current, 0)}</span>}
-          <span className="text-3xl font-extrabold leading-none text-stone-900">{decimal(result?.score ?? current, 0)}</span>
+          {result && result.delta !== 0 && <span className="text-sm text-stone-500 line-through">{scoreText(current)}</span>}
+          <span className="text-3xl font-extrabold leading-none text-stone-900">{scoreText(result?.score ?? current)}</span>
           {result && result.delta > 0 && <span className="text-sm font-bold text-[#007700]">+{decimal(result.delta, 1)}</span>}
         </p>
       )}
