@@ -7,7 +7,9 @@ import {
     Phone, Mail, AlertTriangle, FileCheck, Calendar,
     ChevronDown, ChevronUp, MapPin, Search, Loader2, X
 } from 'lucide-react';
-import { sellerKycService, SellerKycStatusResponse, CccdVerification } from '../services/sellerKycService';
+import { CccdUploadCard } from '../components/register/CccdUploadCard';
+import { useCccdUpload } from '../hooks/useCccdUpload';
+import { sellerKycService, SellerKycStatusResponse, CccdVerification, CccdUploadResponse } from '../services/sellerKycService';
 import { userService } from '../../user/services/userService';
 import { SUPPORTED_BANKS } from '../types/settings';
 import { getApiErrorMessage } from '../../../infrastructure/api/interceptors';
@@ -259,10 +261,8 @@ export function SellerRegisterPage() {
     const [backIdFile, setBackIdFile] = useState<{ filename: string; url: string } | null>(null);
     const [portraitFile, setPortraitFile] = useState<{ filename: string; url: string } | null>(null);
     const [uploadingDoc, setUploadingDoc] = useState<string | null>(null);
-    const [scanningOcr, setScanningOcr] = useState<'front' | 'back' | null>(null);
     const [checkingPortrait, setCheckingPortrait] = useState(false);
     const [frontVerification, setFrontVerification] = useState<CccdVerification | null>(null);
-    const [scanFailed, setScanFailed] = useState({ front: false, back: false });
     const [ocrNotice, setOcrNotice] = useState<{ type: 'success' | 'error'; message: string } | null>(null);
 
     const [companyName, setCompanyName] = useState('');
@@ -770,71 +770,39 @@ export function SellerRegisterPage() {
         }
     };
 
-    const triggerOcrScan = async (filename: string, side: 'front' | 'back') => {
-        setScanningOcr(side);
-        setOcrNotice(null);
-        setScanFailed(prev => ({ ...prev, [side]: false }));
-        try {
-            const res = await sellerKycService.scanCccd(filename, side);
-            const d = res?.ocr_data;
-            // Quét không được: ảnh bị chấm là không đạt, hoặc không đọc ra trường nào của mặt đó
-            const failed = !d || res.verification?.is_likely_authentic === false
-                || !(side === 'front' ? d.id_number || d.full_name : d.issue_date || d.issuing_authority);
-            setScanFailed(prev => ({ ...prev, [side]: failed }));
-            if (res && res.ocr_data) {
-                if (side === 'front') {
-                    setFrontVerification(res.verification);
-                    if (res.ocr_data.full_name) {
-                        setFullName(res.ocr_data.full_name);
-                        setSignature(res.ocr_data.full_name);
-                    }
-                    if (res.ocr_data.id_number) {
-                        setIdCardNumber(res.ocr_data.id_number);
-                    }
-                    if (res.ocr_data.date_of_birth) {
-                        setDateOfBirth(toDisplayDate(res.ocr_data.date_of_birth));
-                    }
-
-                    if (!failed) {
-                        const filled = [
-                            res.ocr_data.full_name && 'họ tên',
-                            res.ocr_data.id_number && 'số CCCD',
-                            res.ocr_data.date_of_birth && 'ngày sinh',
-                        ].filter(Boolean).join(', ');
-                        setOcrNotice({
-                            type: 'success',
-                            message: `Đã quét mặt trước CCCD và tự động điền ${filled}. Vui lòng đối chiếu lại với thẻ.`
-                        });
-                    }
-                } else if (side === 'back') {
-                    if (res.ocr_data.issue_date) {
-                        setIdIssueDate(toDisplayDate(res.ocr_data.issue_date));
-                    }
-                    if (res.ocr_data.issuing_authority) {
-                        setIdIssuePlace(res.ocr_data.issuing_authority);
-                    }
-
-                    if (!failed) {
-                        setOcrNotice({
-                            type: 'success',
-                            message: `Đã quét mặt sau CCCD và tự động điền ngày cấp, nơi cấp.`
-                        });
-                    }
-                }
-            }
-        } catch (err: any) {
-            console.error('OCR scan failed:', err);
-            setScanFailed(prev => ({ ...prev, [side]: true }));
-            setOcrNotice({
-                type: 'error',
-                message: getApiErrorMessage(err, 'Không thể tự động đọc ảnh CCCD. Bạn vui lòng tự nhập các trường thông tin.')
-            });
-        } finally {
-            setScanningOcr(null);
-        }
+    const notifyFilled = (side: string, filled: string[], scanned?: boolean) => {
+        setOcrNotice(filled.length
+            ? { type: 'success', message: `Đã nhận ảnh ${side} và tự điền ${filled.join(', ')}. Vui lòng đối chiếu lại với thẻ.` }
+            : { type: 'error', message: scanned
+                ? `Đã nhận ảnh ${side} nhưng chưa đọc được thông tin. Bạn vui lòng tự nhập.`
+                : `Đã nhận ảnh ${side}. Hệ thống quét đang bận, bạn vui lòng tự nhập thông tin.` });
     };
 
-    const handleFileUpload = async (e: React.ChangeEvent<HTMLInputElement>, type: 'front' | 'back' | 'portrait' | 'license') => {
+    const handleFrontAccepted = (res: CccdUploadResponse) => {
+        setFrontIdFile({ filename: res.filename!, url: res.secureUrl! });
+        setFrontVerification(res.verification ?? null);
+        const d = res.ocr_data;
+        if (d?.full_name) {
+            setFullName(d.full_name);
+            setSignature(d.full_name);
+        }
+        if (d?.id_number) setIdCardNumber(d.id_number);
+        if (d?.date_of_birth) setDateOfBirth(toDisplayDate(d.date_of_birth));
+        notifyFilled('mặt trước', [d?.full_name && 'họ tên', d?.id_number && 'số CCCD', d?.date_of_birth && 'ngày sinh'].filter(Boolean) as string[], res.scanned);
+    };
+
+    const handleBackAccepted = (res: CccdUploadResponse) => {
+        setBackIdFile({ filename: res.filename!, url: res.secureUrl! });
+        const d = res.ocr_data;
+        if (d?.issue_date) setIdIssueDate(toDisplayDate(d.issue_date));
+        if (d?.issuing_authority) setIdIssuePlace(d.issuing_authority);
+        notifyFilled('mặt sau', [d?.issue_date && 'ngày cấp', d?.issuing_authority && 'nơi cấp'].filter(Boolean) as string[], res.scanned);
+    };
+
+    const frontUploader = useCccdUpload('front', frontIdFile?.filename, handleFrontAccepted);
+    const backUploader = useCccdUpload('back', backIdFile?.filename, handleBackAccepted);
+
+    const handleFileUpload = async (e: React.ChangeEvent<HTMLInputElement>, type: 'portrait' | 'license') => {
         const file = e.target.files?.[0];
         if (!file) return;
         if (file.size > 10 * 1024 * 1024) {
@@ -847,14 +815,6 @@ export function SellerRegisterPage() {
         if (type === 'portrait') setCheckingPortrait(true);
         try {
             const res = await sellerKycService.uploadDocument(file);
-            if (type === 'front') {
-                setFrontIdFile({ filename: res.filename, url: res.secureUrl });
-                triggerOcrScan(res.filename, 'front');
-            }
-            if (type === 'back') {
-                setBackIdFile({ filename: res.filename, url: res.secureUrl });
-                triggerOcrScan(res.filename, 'back');
-            }
             if (type === 'portrait') {
                 setPortraitFile({ filename: res.filename, url: res.secureUrl });
                 // Giữ hiển thị "Đang kiểm tra..." trong giây lát để người dùng thấy rõ phản hồi
@@ -1322,117 +1282,8 @@ export function SellerRegisterPage() {
                                 </h4>
 
                                 <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
-                                    {/* Front CCCD */}
-                                    <div className="p-4 rounded-2xl border border-dashed border-slate-300 bg-slate-50/60 hover:bg-slate-50 transition-colors flex flex-col items-center justify-between text-center space-y-3 min-h-[190px]">
-                                        <div className="w-full flex items-center justify-between text-xs">
-                                            <span className="font-bold text-slate-800">Mặt trước CCCD *</span>
-                                            {scanningOcr === 'front' && (
-                                                <span className="inline-flex items-center gap-1 text-[10px] font-bold text-[#007700] animate-pulse">
-                                                    <RefreshCw size={10} className="animate-spin" /> Đang quét...
-                                                </span>
-                                            )}
-                                        </div>
-
-                                        {frontIdFile ? (
-                                            <div className="text-center space-y-2 w-full">
-                                                <div className="relative group mx-auto w-32 h-20 rounded-lg overflow-hidden border border-slate-200 shadow-2xs">
-                                                    <img src={frontIdFile.url} alt="Mặt trước CCCD" className="w-full h-full object-cover" />
-                                                    <label className="absolute inset-0 bg-black/50 text-white opacity-0 group-hover:opacity-100 transition-opacity flex items-center justify-center text-[11px] font-bold cursor-pointer">
-                                                        Đổi ảnh
-                                                        <input type="file" accept="image/*" className="hidden" onChange={(e) => handleFileUpload(e, 'front')} />
-                                                    </label>
-                                                </div>
-
-                                                {scanFailed.front && (
-                                                    <p role="alert" className="text-[11px] font-bold text-rose-700">
-                                                        Không quét được ảnh mặt trước. Hãy chụp rõ hơn, không lóa sáng rồi quét lại.
-                                                    </p>
-                                                )}
-
-                                                <div className="flex items-center justify-center gap-2 pt-1">
-                                                    <button
-                                                        type="button"
-                                                        disabled={scanningOcr === 'front'}
-                                                        onClick={() => triggerOcrScan(frontIdFile.filename, 'front')}
-                                                        className="text-[11px] font-bold text-[#007700] hover:underline inline-flex items-center gap-1 cursor-pointer disabled:opacity-50"
-                                                    >
-                                                        {scanningOcr === 'front' ? 'Đang quét...' : 'Quét lại '}
-                                                    </button>
-                                                    {scanFailed.front && (
-                                                        <label className="text-[11px] font-bold text-[#007700] hover:underline cursor-pointer">
-                                                            Chọn ảnh khác
-                                                            <input type="file" accept="image/*" className="sr-only" onChange={(e) => handleFileUpload(e, 'front')} />
-                                                        </label>
-                                                    )}
-                                                </div>
-                                            </div>
-                                        ) : (
-                                            <label className="cursor-pointer flex flex-col items-center justify-center flex-1 w-full py-4">
-                                                <UploadCloud className="text-slate-400 mb-1" size={28} />
-                                                <span className="text-xs font-bold text-[#007700] hover:underline">
-                                                    {uploadingDoc === 'front' ? 'Đang tải ảnh...' : 'Chọn ảnh mặt trước'}
-                                                </span>
-                                                <span className="text-[10.5px] text-slate-400 mt-0.5">Tự quét & điền thông tin</span>
-                                                <input type="file" accept="image/*" className="hidden" onChange={(e) => handleFileUpload(e, 'front')} />
-                                            </label>
-                                        )}
-                                    </div>
-
-                                    {/* Back CCCD */}
-                                    <div className="p-4 rounded-2xl border border-dashed border-slate-300 bg-slate-50/60 hover:bg-slate-50 transition-colors flex flex-col items-center justify-between text-center space-y-3 min-h-[190px]">
-                                        <div className="w-full flex items-center justify-between text-xs">
-                                            <span className="font-bold text-slate-800">Mặt sau CCCD *</span>
-                                            {scanningOcr === 'back' && (
-                                                <span className="inline-flex items-center gap-1 text-[10px] font-bold text-[#007700] animate-pulse">
-                                                    <RefreshCw size={10} className="animate-spin" /> Đang quét ...
-                                                </span>
-                                            )}
-                                        </div>
-
-                                        {backIdFile ? (
-                                            <div className="text-center space-y-2 w-full">
-                                                <div className="relative group mx-auto w-32 h-20 rounded-lg overflow-hidden border border-slate-200 shadow-2xs">
-                                                    <img src={backIdFile.url} alt="Mặt sau CCCD" className="w-full h-full object-cover" />
-                                                    <label className="absolute inset-0 bg-black/50 text-white opacity-0 group-hover:opacity-100 transition-opacity flex items-center justify-center text-[11px] font-bold cursor-pointer">
-                                                        Đổi ảnh
-                                                        <input type="file" accept="image/*" className="hidden" onChange={(e) => handleFileUpload(e, 'back')} />
-                                                    </label>
-                                                </div>
-
-                                                {scanFailed.back && (
-                                                    <p role="alert" className="text-[11px] font-bold text-rose-700">
-                                                        Không quét được ảnh mặt sau. Hãy chụp rõ hơn, không lóa sáng rồi quét lại.
-                                                    </p>
-                                                )}
-
-                                                <div className="flex items-center justify-center gap-2 pt-1">
-                                                    <button
-                                                        type="button"
-                                                        disabled={scanningOcr === 'back'}
-                                                        onClick={() => triggerOcrScan(backIdFile.filename, 'back')}
-                                                        className="text-[11px] font-bold text-[#007700] hover:underline inline-flex items-center gap-1 cursor-pointer disabled:opacity-50"
-                                                    >
-                                                        {scanningOcr === 'back' ? 'Đang quét...' : 'Quét lại '}
-                                                    </button>
-                                                    {scanFailed.back && (
-                                                        <label className="text-[11px] font-bold text-[#007700] hover:underline cursor-pointer">
-                                                            Chọn ảnh khác
-                                                            <input type="file" accept="image/*" className="sr-only" onChange={(e) => handleFileUpload(e, 'back')} />
-                                                        </label>
-                                                    )}
-                                                </div>
-                                            </div>
-                                        ) : (
-                                            <label className="cursor-pointer flex flex-col items-center justify-center flex-1 w-full py-4">
-                                                <UploadCloud className="text-slate-400 mb-1" size={28} />
-                                                <span className="text-xs font-bold text-[#007700] hover:underline">
-                                                    {uploadingDoc === 'back' ? 'Đang tải ảnh...' : 'Chọn ảnh mặt sau'}
-                                                </span>
-                                                <span className="text-[10.5px] text-slate-400 mt-0.5">Tự quét ngày cấp, nơi cấp</span>
-                                                <input type="file" accept="image/*" className="hidden" onChange={(e) => handleFileUpload(e, 'back')} />
-                                            </label>
-                                        )}
-                                    </div>
+                                    <CccdUploadCard label="Mặt trước CCCD" hint="Tự quét & điền thông tin" imageUrl={frontIdFile?.url} uploader={frontUploader} />
+                                    <CccdUploadCard label="Mặt sau CCCD" hint="Tự quét ngày cấp, nơi cấp" imageUrl={backIdFile?.url} uploader={backUploader} />
 
                                     {/* Portrait Photo */}
                                     <div className="p-4 rounded-2xl border border-dashed border-slate-300 bg-slate-50/60 hover:bg-slate-50 transition-colors flex flex-col items-center justify-between text-center space-y-3 min-h-[190px]">

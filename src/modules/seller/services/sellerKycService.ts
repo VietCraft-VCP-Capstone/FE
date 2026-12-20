@@ -156,8 +156,15 @@ export const sellerKycService = {
         return res.data;
     },
 
-    async scanCccd(filename: string, side: 'front' | 'back' = 'front'): Promise<CccdScanResponse> {
-        const res = await api.post('/seller/kyc/scan-cccd', { filename, side });
+    async uploadCccd(file: File, side: 'front' | 'back', options: { force?: boolean; replaces?: string } = {}): Promise<CccdUploadResponse> {
+        const formData = new FormData();
+        formData.append('side', side);
+        if (options.force) formData.append('force', 'true');
+        if (options.replaces) formData.append('replaces', options.replaces);
+        formData.append('file', file);
+        const res = await api.post('/seller/kyc/upload-cccd', formData, {
+            headers: { 'Content-Type': 'multipart/form-data' }
+        });
         return res.data;
     },
 
@@ -235,11 +242,13 @@ export interface CccdVerification {
     };
 }
 
-export interface CccdScanResponse {
-    success: boolean;
-    side: 'front' | 'back';
-    ocr_data: CccdOcrData;
-    verification: CccdVerification;
+export interface CccdUploadResponse {
+    accepted: boolean;
+    can_force?: boolean;
+    message?: string;
+    scanned?: boolean;
+    filename?: string;
+    secureUrl?: string;
+    ocr_data?: CccdOcrData | null;
+    verification?: CccdVerification | null;
 }
-
-
