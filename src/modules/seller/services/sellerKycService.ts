@@ -117,6 +117,7 @@ export interface SubmitApplicationPayload {
     compliance: {
         agreed_terms: boolean;
         agreed_pdpd_policy: boolean;
+        legal_version: string;
         electronic_signature: string;
     };
 }

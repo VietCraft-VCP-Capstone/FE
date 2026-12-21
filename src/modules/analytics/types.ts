@@ -69,6 +69,7 @@ export interface Kpi {
 }
 
 export interface ShopOverview {
+  event_mode?: 'live' | 'seed_demo';
   range: TimeRange;
   from: string;
   to: string;
