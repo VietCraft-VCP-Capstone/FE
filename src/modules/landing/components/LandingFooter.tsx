@@ -25,6 +25,7 @@ const COLUMNS: Array<{ title: string; links: Array<{ label: string; to: string }
     title: 'Bán Hàng',
     links: [
       { label: 'Bán hàng cùng VietCraft', to: '/seller/register' },
+      { label: 'Điều khoản người bán', to: '/seller-terms' },
       { label: 'Kênh Người Bán', to: '/seller' },
     ],
   },

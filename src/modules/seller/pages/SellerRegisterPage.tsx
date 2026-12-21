@@ -1,5 +1,5 @@
 import { useState, useEffect, useRef } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { Link, useNavigate } from 'react-router-dom';
 import {
     ShieldCheck, CheckCircle2, AlertCircle, UploadCloud, FileText,
     ArrowLeft, ArrowRight, Store, Building2, User as UserIcon,
@@ -8,6 +8,7 @@ import {
     ChevronDown, ChevronUp, MapPin, Search, Loader2, X
 } from 'lucide-react';
 import { CccdUploadCard } from '../components/register/CccdUploadCard';
+import { SELLER_LEGAL_VERSION, SellerLegalContent, SellerLegalSources } from '../components/register/SellerLegalContent';
 import { useCccdUpload } from '../hooks/useCccdUpload';
 import { sellerKycService, SellerKycStatusResponse, CccdVerification, CccdUploadResponse } from '../services/sellerKycService';
 import { userService } from '../../user/services/userService';
@@ -773,9 +774,11 @@ export function SellerRegisterPage() {
     const notifyFilled = (side: string, filled: string[], scanned?: boolean) => {
         setOcrNotice(filled.length
             ? { type: 'success', message: `Đã nhận ảnh ${side} và tự điền ${filled.join(', ')}. Vui lòng đối chiếu lại với thẻ.` }
-            : { type: 'error', message: scanned
-                ? `Đã nhận ảnh ${side} nhưng chưa đọc được thông tin. Bạn vui lòng tự nhập.`
-                : `Đã nhận ảnh ${side}. Hệ thống quét đang bận, bạn vui lòng tự nhập thông tin.` });
+            : {
+                type: 'error', message: scanned
+                    ? `Đã nhận ảnh ${side} nhưng chưa đọc được thông tin. Bạn vui lòng tự nhập.`
+                    : `Đã nhận ảnh ${side}. Hệ thống quét đang bận, bạn vui lòng tự nhập thông tin.`
+            });
     };
 
     const handleFrontAccepted = (res: CccdUploadResponse) => {
@@ -896,6 +899,7 @@ export function SellerRegisterPage() {
                 compliance: {
                     agreed_terms: agreedTerms,
                     agreed_pdpd_policy: agreedPdpd,
+                    legal_version: SELLER_LEGAL_VERSION,
                     electronic_signature: signature,
                 }
             });
@@ -963,9 +967,6 @@ export function SellerRegisterPage() {
                     >
                         <ArrowLeft size={16} /> Quay lại trang chủ
                     </button>
-                    <span className="inline-flex items-center gap-1.5 px-3.5 py-1 bg-emerald-50 text-[#007700] border border-emerald-200 rounded-full text-xs font-bold font-jakarta shadow-xs">
-                        <Sparkles size={14} /> Quy trình Định danh Người bán VietCraft (KYC)
-                    </span>
                 </div>
 
                 <div className="bg-gradient-to-r from-[#173820] via-[#0e4823] to-[#007700] text-white p-8 sm:p-10 rounded-3xl shadow-sm relative overflow-hidden border border-emerald-800/30">
@@ -1264,7 +1265,7 @@ export function SellerRegisterPage() {
                             {/* Thông báo quét OCR CCCD */}
                             {ocrNotice && (
                                 <div className={`p-3 rounded-xl text-xs font-medium flex items-start gap-2 ${ocrNotice.type === 'success' ? 'bg-emerald-100/90 text-emerald-900 border border-emerald-300' :
-                                        'bg-rose-100/90 text-rose-900 border border-rose-300'
+                                    'bg-rose-100/90 text-rose-900 border border-rose-300'
                                     }`}>
                                     {ocrNotice.type === 'success' && <CheckCircle2 size={16} className="text-emerald-700 shrink-0 mt-0.5" />}
                                     {ocrNotice.type === 'error' && <AlertCircle size={16} className="text-rose-700 shrink-0 mt-0.5" />}
@@ -1485,11 +1486,10 @@ export function SellerRegisterPage() {
                                                 onChange={handleTaxCodeChange}
                                                 onBlur={handleTaxCodeBlur}
                                                 maxLength={14}
-                                                className={`w-full px-4 py-2.5 rounded-xl border bg-white text-sm font-mono font-bold transition-all focus:outline-none ${
-                                                    taxCodeError
+                                                className={`w-full px-4 py-2.5 rounded-xl border bg-white text-sm font-mono font-bold transition-all focus:outline-none ${taxCodeError
                                                         ? 'border-rose-400 focus:border-rose-500 ring-2 ring-rose-500/15'
                                                         : 'border-slate-200 focus:border-[#007700] focus:ring-2 focus:ring-emerald-500/15'
-                                                }`}
+                                                    }`}
                                                 required
                                             />
                                         </div>
@@ -1545,11 +1545,10 @@ export function SellerRegisterPage() {
                                                     onChange={handleBizTaxChange}
                                                     onBlur={handleBizTaxBlur}
                                                     maxLength={14}
-                                                    className={`w-full px-4 py-2.5 rounded-xl border bg-white text-sm font-mono font-bold transition-all focus:outline-none ${
-                                                        bizTaxCodeError
+                                                    className={`w-full px-4 py-2.5 rounded-xl border bg-white text-sm font-mono font-bold transition-all focus:outline-none ${bizTaxCodeError
                                                             ? 'border-rose-400 focus:border-rose-500 ring-2 ring-rose-500/15'
                                                             : 'border-slate-200 focus:border-[#007700] focus:ring-2 focus:ring-emerald-500/15'
-                                                    }`}
+                                                        }`}
                                                 />
                                             </div>
                                             {bizTaxCodeError ? (
@@ -1687,23 +1686,23 @@ export function SellerRegisterPage() {
                                                 Ngành hàng chính <span className="text-rose-500">*</span>
                                             </label>
                                             {categoryOptions.length > 0 && (
-                                            <button
-                                                type="button"
-                                                onClick={() => {
-                                                    if (isCustomCategory) {
-                                                        setIsCustomCategory(false);
-                                                        if (!categoryOptions.includes(mainCategory)) {
+                                                <button
+                                                    type="button"
+                                                    onClick={() => {
+                                                        if (isCustomCategory) {
+                                                            setIsCustomCategory(false);
+                                                            if (!categoryOptions.includes(mainCategory)) {
+                                                                setMainCategory('');
+                                                            }
+                                                        } else {
+                                                            setIsCustomCategory(true);
                                                             setMainCategory('');
                                                         }
-                                                    } else {
-                                                        setIsCustomCategory(true);
-                                                        setMainCategory('');
-                                                    }
-                                                }}
-                                                className="text-[11px] font-semibold text-[#007700] hover:text-[#005B00] hover:underline flex items-center gap-1 cursor-pointer transition-colors"
-                                            >
-                                                {isCustomCategory ? '📋 Chọn từ danh mục của sàn' : '✏️ Tự điền ngành hàng khác'}
-                                            </button>
+                                                    }}
+                                                    className="text-[11px] font-semibold text-[#007700] hover:text-[#005B00] hover:underline flex items-center gap-1 cursor-pointer transition-colors"
+                                                >
+                                                    {isCustomCategory ? '📋 Chọn từ danh mục của sàn' : '✏️ Tự điền ngành hàng khác'}
+                                                </button>
                                             )}
                                         </div>
 
@@ -1852,11 +1851,10 @@ export function SellerRegisterPage() {
                                                 onChange={handlePickupPhoneChange}
                                                 onBlur={handlePickupPhoneBlur}
                                                 maxLength={10}
-                                                className={`w-full px-4 py-2.5 rounded-xl border bg-white text-sm font-mono font-bold transition-all focus:outline-none ${
-                                                    pickupPhoneError
+                                                className={`w-full px-4 py-2.5 rounded-xl border bg-white text-sm font-mono font-bold transition-all focus:outline-none ${pickupPhoneError
                                                         ? 'border-rose-400 focus:border-rose-500 ring-2 ring-rose-500/15'
                                                         : 'border-slate-200 focus:border-[#007700] focus:ring-2 focus:ring-emerald-500/15'
-                                                }`}
+                                                    }`}
                                                 required
                                             />
                                         </div>
@@ -2091,7 +2089,7 @@ export function SellerRegisterPage() {
                             <div className="border-b border-slate-100 pb-4">
                                 <h3 className="text-lg font-extrabold text-slate-900">Bước 5: Ký kết điện tử & Tuân thủ Pháp lý</h3>
                                 <p className="text-xs text-slate-500 mt-1">
-                                    Tuân thủ Nghị định 52/2013/NĐ-CP, Nghị định 85/2021/NĐ-CP và Nghị định 13/2023/NĐ-CP (PDPD) về bảo vệ dữ liệu cá nhân.
+                                    Đọc điều khoản và chính sách dữ liệu phiên bản {SELLER_LEGAL_VERSION} trước khi xác nhận.
                                 </p>
                             </div>
 
@@ -2100,14 +2098,10 @@ export function SellerRegisterPage() {
                                     <FileText size={15} /> Điều khoản Dịch vụ dành cho Người bán VietCraft
                                 </label>
                                 <div className="h-44 overflow-y-auto p-4 rounded-2xl bg-slate-50/80 border border-slate-200 text-xs text-slate-600 leading-relaxed space-y-3 shadow-inner">
-                                    <p className="font-bold text-slate-900">1. NGHĨA VỤ VÀ TRÁCH NHIỆM CỦA NGƯỜI BÁN (SELLER):</p>
-                                    <p>- Cam kết mọi sản phẩm đăng bán trên sàn VietCraft là hàng hóa, sản phẩm in theo yêu cầu (POD) có nguồn gốc xuất xứ hợp pháp, không vi phạm bản quyền sở hữu trí tuệ hoặc hàng cấm theo pháp luật Việt Nam.</p>
-                                    <p>- Cung cấp trung thực, đầy đủ và chính xác thông tin định danh cá nhân/doanh nghiệp, địa chỉ xưởng sản xuất và số tài khoản ngân hàng chính chủ.</p>
-                                    <p className="font-bold text-slate-900">2. QUY ĐỊNH PHÁP LÝ TMĐT (Nghị định 52/2013/NĐ-CP & 85/2021/NĐ-CP):</p>
-                                    <p>- Sàn VietCraft có trách nhiệm lưu trữ thông tin của Người bán và sẵn sàng cung cấp cho cơ quan quản lý nhà nước có thẩm quyền khi có yêu cầu (phục vụ quản lý thuế, chống hàng giả, bảo vệ quyền lợi người tiêu dùng).</p>
-                                    <p className="font-bold text-slate-900">3. QUY CHUẨN ĐỐI SOÁT & CHI TRẢ DOANH THU:</p>
-                                    <p>- Doanh thu bán hàng sau khi trừ phí nền tảng sẽ được quyết toán định kỳ vào tài khoản ngân hàng chính chủ đã được xác thực và đối soát tên khớp với hồ sơ định danh KYC.</p>
+                                    <SellerLegalContent kind="terms" />
+                                    <SellerLegalSources />
                                 </div>
+                                <Link className="text-xs text-emerald-700 underline" to="/seller-terms" target="_blank">Xem toàn bộ điều khoản và nguồn pháp lý</Link>
                                 <label className="flex items-start gap-2.5 pt-2 cursor-pointer">
                                     <input
                                         type="checkbox"
@@ -2124,11 +2118,10 @@ export function SellerRegisterPage() {
                             <div className="p-4 rounded-2xl bg-emerald-50/50 border border-emerald-200 space-y-3">
                                 <div className="flex items-center gap-2 text-xs font-bold text-emerald-900">
                                     <ShieldCheck size={18} className="text-[#007700]" />
-                                    <span>Chính sách Bảo vệ Dữ liệu Cá nhân (Nghị định 13/2023/NĐ-CP - PDPD)</span>
+                                    <span>Chính sách xử lý dữ liệu cá nhân</span>
                                 </div>
-                                <p className="text-xs text-emerald-950 leading-relaxed">
-                                    Vì VietCraft thu thập dữ liệu nhạy cảm (ảnh CCCD, tài khoản ngân hàng), hệ thống cam kết mã hóa dữ liệu ở cấp độ schema (AES-256) và lưu trữ ảnh trên private storage. Bạn có toàn quyền yêu cầu rút hồ sơ hoặc xóa vĩnh viễn dữ liệu này nếu bạn ngừng hoạt động bán hàng trên nền tảng.
-                                </p>
+                                <div className="max-h-44 overflow-y-auto"><SellerLegalContent kind="privacy" /></div>
+                                <Link className="text-xs text-emerald-700 underline" to="/seller-terms" target="_blank">Xem chính sách và gửi yêu cầu dữ liệu</Link>
                                 <label className="flex items-start gap-2.5 pt-1 cursor-pointer">
                                     <input
                                         type="checkbox"
