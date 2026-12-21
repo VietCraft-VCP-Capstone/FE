@@ -9,6 +9,7 @@ import { AdminPortal } from '../modules/admin/pages/AdminPortal';
 import { SellerPortal } from '../modules/seller/pages/SellerPortal';
 import { InsightsPortal } from '../modules/analytics/pages/InsightsPortal';
 import { SellerRegisterPage } from '../modules/seller/pages/SellerRegisterPage';
+import { SellerLegalPage } from '../modules/seller/pages/SellerLegalPage';
 import { BuyerLayout } from '../modules/buyer/pages/BuyerLayout';
 import { BuyerDashboard } from '../modules/buyer/pages/BuyerHomePage';
 import { BuyerCartPage } from '../modules/buyer/pages/BuyerCartPage';
@@ -149,6 +150,7 @@ export function AppRouter() {
         }
       />
 
+      <Route path="/seller-terms" element={<SellerLegalPage user={user} />} />
       <Route
         path="/seller/register"
         element={
