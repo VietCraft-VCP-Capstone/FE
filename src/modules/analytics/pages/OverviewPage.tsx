@@ -783,7 +783,7 @@ export function OverviewPage() {
               {/* FOOTER NGUỒN VÀ THỜI GIAN CẬP NHẬT */}
               <div className="flex flex-wrap items-center gap-2.5 pt-1 text-xs text-stone-500">
                 <span className="inline-flex items-center rounded-full bg-[#EAF0E2] px-2.5 py-0.5 text-[11px] font-bold text-[#005B00]">
-                  {meta.source?.mode === 'live' ? 'Dữ liệu thật' : 'Dữ liệu thật'}
+                  {data.event_mode === 'live' ? 'Dữ liệu thật' : 'Dữ liệu mô phỏng'}
                 </span>
                 <span>
                   Cập nhật {meta.computed_at ? new Date(meta.computed_at).toLocaleDateString('vi-VN') : fullDate(data.to)}

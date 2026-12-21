@@ -1,5 +1,5 @@
 import { ChevronRight } from 'lucide-react';
-import { decimal } from '../../format';
+import { decimal, scoreText } from '../../format';
 import type { HealthFactorV3, ListingHealth } from '../../healthTypes';
 import { Chip } from '../ui';
 import { statusInfo } from './factorState';
@@ -32,7 +32,7 @@ export function ListingAxisCard({ data, onOpenDetail }: { data: ListingHealth; o
       <h2 id="axis-listing" className="m-0 text-xs font-bold uppercase tracking-wider text-stone-500">Độ hoàn thiện tin đăng</h2>
       <div className="mt-2 flex items-end gap-3">
         <p className="m-0 leading-none">
-          <span className="text-4xl font-extrabold tabular-nums text-stone-900">{data.score === null ? '—' : decimal(data.score, 0)}</span>
+          <span className="text-4xl font-extrabold tabular-nums text-stone-900">{data.score === null ? '—' : scoreText(data.score)}</span>
           <span className="ml-1 text-sm font-medium text-stone-500">/100</span>
         </p>
         <Chip tone={info.tone}>{info.label}</Chip>
