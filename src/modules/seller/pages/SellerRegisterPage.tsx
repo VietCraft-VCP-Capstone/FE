@@ -3,7 +3,7 @@ import { Link, useNavigate } from 'react-router-dom';
 import {
     ShieldCheck, CheckCircle2, AlertCircle, UploadCloud, FileText,
     ArrowLeft, ArrowRight, Store, Building2, User as UserIcon,
-    CreditCard, Sparkles, Clock, RefreshCw, Trash2, Check,
+    CreditCard, Clock, RefreshCw, Trash2, Check,
     Phone, Mail, AlertTriangle, FileCheck, Calendar,
     ChevronDown, ChevronUp, MapPin, Search, Loader2, X
 } from 'lucide-react';
